@@ -8,7 +8,14 @@ plugins {
 android {
     namespace "com.example.ethio_tutor"
     compileSdk flutter.compileSdkVersion
-    ndkVersion flutter.ndkVersion
+    // ndkVersion flutter.ndkVersion // Commented out to avoid NDK requirement
+    
+    // Disable NDK requirement
+    packagingOptions {
+        jniLibs {
+            useLegacyPackaging = true
+        }
+    }
 
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_17

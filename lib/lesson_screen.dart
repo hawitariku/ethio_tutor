@@ -1,10 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:just_audio/just_audio.dart';
-import 'package:google_fonts/google_fonts.dart';
 import 'ai_service.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'services/challenge_service.dart';
 import 'models/daily_challenge.dart';
+import 'services/browser_tts_service.dart';
 
 class LessonScreen extends StatefulWidget {
   final String languageCode;
@@ -24,6 +24,7 @@ class LessonScreen extends StatefulWidget {
 
 class _LessonScreenState extends State<LessonScreen> {
   final AudioPlayer _player = AudioPlayer();
+  final BrowserTTSService _tts = BrowserTTSService();
   bool _isLoading = false;
   String _lessonContent = '';
   String _userResponse = '';
@@ -60,13 +61,27 @@ class _LessonScreenState extends State<LessonScreen> {
   }
 
   Future<void> _playTextToSpeech(String text) async {
-    if (!_voiceFeedbackEnabled) return; // Skip if voice feedback is disabled
+    if (!_voiceFeedbackEnabled) return;
     
     try {
-      final audioFile = await widget.aiService.textToSpeech(text, widget.languageCode);
-      await _player.setFilePath(audioFile.path);
-      await _player.setSpeed(_speechSpeed); // Apply user's preferred speech speed
-      await _player.play();
+      // Use browser's built-in TTS (works without API key!)
+      if (_tts.isAvailable()) {
+        await _tts.speak(
+          text,
+          languageCode: widget.languageCode,
+          rate: _speechSpeed,
+        );
+      } else {
+        // Fallback message if TTS not available
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Text('🔊 Text-to-speech not available in this browser'),
+              duration: Duration(seconds: 2),
+            ),
+          );
+        }
+      }
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -107,7 +122,7 @@ class _LessonScreenState extends State<LessonScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: Text('Learn ${widget.languageName}', style: GoogleFonts.notoSansEthiopic()),
+        title: Text('Learn ${widget.languageName}', style: const TextStyle(fontFamily: 'NotoSansEthiopic')),
       ),
       body: SingleChildScrollView(
         padding: const EdgeInsets.all(16.0),
@@ -141,7 +156,8 @@ class _LessonScreenState extends State<LessonScreen> {
                                 children: [
                                   Text(
                                     textToShow,
-                                    style: GoogleFonts.notoSansEthiopic(
+                                    style: const TextStyle(
+                                      fontFamily: 'NotoSansEthiopic',
                                       fontSize: 20,
                                       fontWeight: FontWeight.bold,
                                     ),

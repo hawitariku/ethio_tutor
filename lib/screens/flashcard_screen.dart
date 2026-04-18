@@ -1,11 +1,11 @@
 import 'package:flutter/material.dart';
-import 'package:google_fonts/google_fonts.dart';
 import 'package:confetti/confetti.dart';
 import '../services/vocabulary_service.dart';
 import '../models/vocabulary_word.dart';
 import '../theme/app_colors.dart';
 import '../services/challenge_service.dart';
 import '../models/daily_challenge.dart';
+import '../services/browser_tts_service.dart';
 
 /// Flashcard practice screen with swipe gestures
 class FlashcardScreen extends StatefulWidget {
@@ -28,6 +28,7 @@ class _FlashcardScreenState extends State<FlashcardScreen> {
   late ConfettiController _confettiController;
   int _correctCount = 0;
   final ChallengeService _challengeService = ChallengeService();
+  final BrowserTTSService _tts = BrowserTTSService();
 
   @override
   void initState() {
@@ -120,7 +121,7 @@ class _FlashcardScreenState extends State<FlashcardScreen> {
       appBar: AppBar(
         title: Text(
           'Flashcards (${_currentIndex + 1}/${widget.words.length})',
-          style: GoogleFonts.notoSansEthiopic(),
+          style: const TextStyle(fontFamily: 'NotoSansEthiopic'),
         ),
       ),
       body: Stack(
@@ -184,7 +185,8 @@ class _FlashcardScreenState extends State<FlashcardScreen> {
                                           const SizedBox(height: 24),
                                           Text(
                                             word.exampleSentence!,
-                                            style: GoogleFonts.notoSansEthiopic(
+                                            style: TextStyle(
+                                              fontFamily: 'NotoSansEthiopic',
                                               fontSize: 16,
                                               color: Colors.grey[700],
                                             ),
@@ -196,7 +198,8 @@ class _FlashcardScreenState extends State<FlashcardScreen> {
                                   : Text(
                                       word.word,
                                       key: const ValueKey('word'),
-                                      style: GoogleFonts.notoSansEthiopic(
+                                      style: const TextStyle(
+                                        fontFamily: 'NotoSansEthiopic',
                                         fontSize: 48,
                                         fontWeight: FontWeight.bold,
                                       ),
@@ -204,6 +207,29 @@ class _FlashcardScreenState extends State<FlashcardScreen> {
                                     ),
                             ),
                             const SizedBox(height: 24),
+                            
+                            // TTS Button
+                            IconButton(
+                              icon: const Icon(Icons.volume_up, size: 32),
+                              color: AppColors.primary,
+                              onPressed: () {
+                                if (_tts.isAvailable()) {
+                                  _tts.speak(
+                                    word.word,
+                                    languageCode: word.languageCode,
+                                  );
+                                } else {
+                                  ScaffoldMessenger.of(context).showSnackBar(
+                                    const SnackBar(
+                                      content: Text('🔊 Text-to-speech not available'),
+                                      duration: Duration(seconds: 2),
+                                    ),
+                                  );
+                                }
+                              },
+                            ),
+                            
+                            const SizedBox(height: 16),
                             Text(
                               _showTranslation
                                   ? 'Tap to see word'

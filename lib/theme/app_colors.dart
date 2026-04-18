@@ -7,10 +7,10 @@ class AppColors {
   static const Color ethiopianYellow = Color(0xFFFCDC04);
   static const Color ethiopianRed = Color(0xFFDA031E);
   
-  // Primary colors
-  static const Color primary = ethiopianGreen;
-  static const Color primaryLight = Color(0xFF00C14C);
-  static const Color primaryDark = Color(0xFF006B28);
+  // Primary colors - Changed to blue for better appeal
+  static const Color primary = Color(0xFF1976D2); // Material Blue
+  static const Color primaryLight = Color(0xFF42A5F5);
+  static const Color primaryDark = Color(0xFF0D47A1);
   static const Color secondary = ethiopianYellow;
   
   // Accent colors

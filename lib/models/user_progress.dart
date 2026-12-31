@@ -8,6 +8,15 @@ class UserProgress {
   DateTime? lastPracticeDate;
   int totalPracticeMinutes;
   double averageAccuracy;
+
+  /// Points earned from completing daily challenges, surfaced on the Progress
+  /// screen. Keeps the "+N XP" reward advertised by challenges honest.
+  int totalPoints;
+
+  /// Number of accuracy readings folded into [averageAccuracy]. Used instead of
+  /// checking `averageAccuracy == 0` so that a genuine first score of 0 % is
+  /// blended on the next update rather than mistaken for "no data".
+  int accuracySamples;
   Map<String, int> languageProgress; // Language code -> lessons completed
   List<String> unlockedAchievements;
 
@@ -18,6 +27,8 @@ class UserProgress {
     this.lastPracticeDate,
     this.totalPracticeMinutes = 0,
     this.averageAccuracy = 0.0,
+    this.totalPoints = 0,
+    this.accuracySamples = 0,
     Map<String, int>? languageProgress,
     List<String>? unlockedAchievements,
   })  : languageProgress = languageProgress ?? {},
@@ -73,14 +84,23 @@ class UserProgress {
     totalPracticeMinutes += minutes;
   }
 
+  /// Award points for a completed challenge. Non-positive awards are ignored so
+  /// a malformed challenge cannot reduce the total.
+  void addPoints(int points) {
+    if (points > 0) {
+      totalPoints += points;
+    }
+  }
+
   /// Update average accuracy
   void updateAccuracy(double newAccuracy) {
-    if (averageAccuracy == 0.0) {
+    if (accuracySamples == 0) {
       averageAccuracy = newAccuracy;
     } else {
       // Moving average
       averageAccuracy = (averageAccuracy * 0.8) + (newAccuracy * 0.2);
     }
+    accuracySamples++;
   }
 
   /// Unlock an achievement
@@ -104,6 +124,8 @@ class UserProgress {
       'lastPracticeDate': lastPracticeDate?.toIso8601String(),
       'totalPracticeMinutes': totalPracticeMinutes,
       'averageAccuracy': averageAccuracy,
+      'totalPoints': totalPoints,
+      'accuracySamples': accuracySamples,
       'languageProgress': languageProgress,
       'unlockedAchievements': unlockedAchievements,
     };
@@ -120,8 +142,14 @@ class UserProgress {
           : null,
       totalPracticeMinutes: json['totalPracticeMinutes'] ?? 0,
       averageAccuracy: (json['averageAccuracy'] ?? 0.0).toDouble(),
+      totalPoints: json['totalPoints'] ?? 0,
+      // Older payloads have no sample count; assume one reading if a
+      // non-zero accuracy was stored (keeps the moving average warm).
+      accuracySamples: json['accuracySamples'] ??
+          (((json['averageAccuracy'] ?? 0.0) as num) != 0 ? 1 : 0),
       languageProgress: Map<String, int>.from(json['languageProgress'] ?? {}),
-      unlockedAchievements: List<String>.from(json['unlockedAchievements'] ?? []),
+      unlockedAchievements:
+          List<String>.from(json['unlockedAchievements'] ?? []),
     );
   }
 

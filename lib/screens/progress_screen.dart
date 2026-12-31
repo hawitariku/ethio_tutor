@@ -1,7 +1,6 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
-import 'package:google_fonts/google_fonts.dart';
-import 'package:fl_chart/fl_chart.dart';
-import 'package:intl/intl.dart';
+import '../theme/app_fonts.dart';
 import '../services/progress_service.dart';
 import '../models/user_progress.dart';
 import '../models/achievement.dart';
@@ -13,7 +12,16 @@ import '../theme/app_colors.dart';
 class ProgressScreen extends StatefulWidget {
   final ProgressService progressService;
 
-  const ProgressScreen({super.key, required this.progressService});
+  /// Optional trigger that fires (with an incrementing value) whenever the
+  /// Progress tab becomes visible, so the dashboard reloads instead of showing
+  /// stale data.
+  final ValueListenable<int>? refreshTrigger;
+
+  const ProgressScreen({
+    super.key,
+    required this.progressService,
+    this.refreshTrigger,
+  });
 
   @override
   State<ProgressScreen> createState() => _ProgressScreenState();
@@ -29,15 +37,23 @@ class _ProgressScreenState extends State<ProgressScreen> {
   void initState() {
     super.initState();
     _loadProgress();
+    widget.refreshTrigger?.addListener(_loadProgress);
+  }
+
+  @override
+  void dispose() {
+    widget.refreshTrigger?.removeListener(_loadProgress);
+    super.dispose();
   }
 
   Future<void> _loadProgress() async {
     setState(() => _isLoading = true);
-    
+
     final progress = await widget.progressService.getProgress();
     final unlocked = await widget.progressService.getUnlockedAchievements();
     final locked = await widget.progressService.getLockedAchievements();
-    
+
+    if (!mounted) return;
     setState(() {
       _progress = progress;
       _unlockedAchievements = unlocked;
@@ -56,7 +72,7 @@ class _ProgressScreenState extends State<ProgressScreen> {
 
     return Scaffold(
       appBar: AppBar(
-        title: Text('Your Progress', style: GoogleFonts.notoSansEthiopic()),
+        title: Text('Your Progress', style: AppFonts.ethiopicStyle()),
       ),
       body: RefreshIndicator(
         onRefresh: _loadProgress,
@@ -108,6 +124,21 @@ class _ProgressScreenState extends State<ProgressScreen> {
                       '${(_progress!.averageAccuracy).toStringAsFixed(1)}%',
                       Icons.trending_up,
                       AppColors.accent,
+                    ),
+                  ),
+                ],
+              ),
+
+              const SizedBox(height: 12),
+
+              Row(
+                children: [
+                  Expanded(
+                    child: _buildStatCard(
+                      'Total Points',
+                      '${_progress!.totalPoints} XP',
+                      Icons.stars,
+                      AppColors.achievementGold,
                     ),
                   ),
                 ],
@@ -244,7 +275,8 @@ class _ProgressScreenState extends State<ProgressScreen> {
                               const SizedBox(width: 12),
                               Text(
                                 '${entry.value} lessons',
-                                style: const TextStyle(fontWeight: FontWeight.bold),
+                                style: const TextStyle(
+                                    fontWeight: FontWeight.bold),
                               ),
                             ],
                           ),
@@ -321,7 +353,8 @@ class _ProgressScreenState extends State<ProgressScreen> {
     );
   }
 
-  Widget _buildStatCard(String label, String value, IconData icon, Color color) {
+  Widget _buildStatCard(
+      String label, String value, IconData icon, Color color) {
     return Card(
       child: Padding(
         padding: const EdgeInsets.all(16),

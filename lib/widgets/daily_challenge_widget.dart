@@ -1,36 +1,22 @@
 import 'package:flutter/material.dart';
-import 'package:google_fonts/google_fonts.dart';
-import '../models/daily_challenge.dart';
-import '../services/challenge_service.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../providers/app_providers.dart';
 import '../theme/app_colors.dart';
+import '../theme/app_fonts.dart';
 
-class DailyChallengeWidget extends StatefulWidget {
+/// Live daily-challenge card.
+///
+/// Watches [dailyChallengeProvider], which re-emits whenever progress is
+/// recorded anywhere in the app, so a flashcard review or a finished lesson
+/// repaints the bar immediately instead of after a restart (UX-2).
+class DailyChallengeWidget extends ConsumerWidget {
   const DailyChallengeWidget({super.key});
 
   @override
-  State<DailyChallengeWidget> createState() => _DailyChallengeWidgetState();
-}
-
-class _DailyChallengeWidgetState extends State<DailyChallengeWidget> {
-  final ChallengeService _challengeService = ChallengeService();
-  DailyChallenge? _challenge;
-
-  @override
-  void initState() {
-    super.initState();
-    _loadChallenge();
-  }
-
-  Future<void> _loadChallenge() async {
-    final challenge = await _challengeService.getDailyChallenge();
-    setState(() {
-      _challenge = challenge;
-    });
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    if (_challenge == null) {
+  Widget build(BuildContext context, WidgetRef ref) {
+    final challenge = ref.watch(dailyChallengeProvider).value;
+    // Render nothing until the first value arrives (loading) or on error.
+    if (challenge == null) {
       return const SizedBox.shrink();
     }
 
@@ -63,13 +49,15 @@ class _DailyChallengeWidgetState extends State<DailyChallengeWidget> {
             children: [
               Text(
                 'Daily Challenge',
-                style: GoogleFonts.poppins(
-                  color: Colors.white,
-                  fontWeight: FontWeight.bold,
-                  fontSize: 16,
+                style: AppFonts.poppinsStyle(
+                  const TextStyle(
+                    color: Colors.white,
+                    fontWeight: FontWeight.bold,
+                    fontSize: 16,
+                  ),
                 ),
               ),
-              if (_challenge!.isCompleted)
+              if (challenge.isCompleted)
                 const Icon(Icons.check_circle, color: Colors.white)
               else
                 Icon(Icons.star, color: Colors.yellow.withOpacity(0.8)),
@@ -77,18 +65,22 @@ class _DailyChallengeWidgetState extends State<DailyChallengeWidget> {
           ),
           const SizedBox(height: 8),
           Text(
-            _challenge!.title,
-            style: GoogleFonts.poppins(
-              color: Colors.white,
-              fontWeight: FontWeight.w600,
-              fontSize: 18,
+            challenge.title,
+            style: AppFonts.poppinsStyle(
+              const TextStyle(
+                color: Colors.white,
+                fontWeight: FontWeight.w600,
+                fontSize: 18,
+              ),
             ),
           ),
           Text(
-            _challenge!.description,
-            style: GoogleFonts.poppins(
-              color: Colors.white.withOpacity(0.9),
-              fontSize: 14,
+            challenge.description,
+            style: AppFonts.poppinsStyle(
+              TextStyle(
+                color: Colors.white.withOpacity(0.9),
+                fontSize: 14,
+              ),
             ),
           ),
           const SizedBox(height: 12),
@@ -104,7 +96,9 @@ class _DailyChallengeWidgetState extends State<DailyChallengeWidget> {
               AnimatedContainer(
                 duration: const Duration(milliseconds: 500),
                 height: 8,
-                width: MediaQuery.of(context).size.width * 0.8 * _challenge!.progress,
+                width: MediaQuery.of(context).size.width *
+                    0.8 *
+                    challenge.progress,
                 decoration: BoxDecoration(
                   color: Colors.white,
                   borderRadius: BorderRadius.circular(4),
@@ -117,18 +111,22 @@ class _DailyChallengeWidgetState extends State<DailyChallengeWidget> {
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
               Text(
-                '${_challenge!.currentValue} / ${_challenge!.targetValue}',
-                style: GoogleFonts.poppins(
-                  color: Colors.white,
-                  fontSize: 12,
+                '${challenge.currentValue} / ${challenge.targetValue}',
+                style: AppFonts.poppinsStyle(
+                  const TextStyle(
+                    color: Colors.white,
+                    fontSize: 12,
+                  ),
                 ),
               ),
               Text(
-                '+${_challenge!.rewardPoints} XP',
-                style: GoogleFonts.poppins(
-                  color: Colors.white,
-                  fontWeight: FontWeight.bold,
-                  fontSize: 12,
+                '+${challenge.rewardPoints} XP',
+                style: AppFonts.poppinsStyle(
+                  const TextStyle(
+                    color: Colors.white,
+                    fontWeight: FontWeight.bold,
+                    fontSize: 12,
+                  ),
                 ),
               ),
             ],

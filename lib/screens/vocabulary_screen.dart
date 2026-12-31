@@ -1,25 +1,47 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
-import 'package:google_fonts/google_fonts.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../ai_service.dart';
+import '../providers/app_providers.dart';
+import '../services/app_services.dart';
 import '../services/vocabulary_service.dart';
 import '../models/vocabulary_word.dart';
 import '../theme/app_colors.dart';
+import '../theme/app_fonts.dart';
 import 'flashcard_screen.dart';
 
 /// Vocabulary browser screen
-class VocabularyScreen extends StatefulWidget {
-  const VocabularyScreen({super.key});
+class VocabularyScreen extends ConsumerStatefulWidget {
+  final AIService ai;
+  final AppServices services;
+
+  const VocabularyScreen({
+    super.key,
+    required this.ai,
+    required this.services,
+  });
 
   @override
-  State<VocabularyScreen> createState() => _VocabularyScreenState();
+  ConsumerState<VocabularyScreen> createState() => _VocabularyScreenState();
 }
 
-class _VocabularyScreenState extends State<VocabularyScreen> {
-  final VocabularyService _vocabularyService = VocabularyService();
-  String _selectedLanguage = 'am';
+class _VocabularyScreenState extends ConsumerState<VocabularyScreen> {
+  /// Keystrokes inside this window are coalesced into one filter pass.
+  static const Duration _searchDebounce = Duration(milliseconds: 250);
+
+  late final VocabularyService _vocabularyService = widget.services.vocabulary;
   VocabularyCategory? _selectedCategory;
+
+  /// Full vocabulary for the selected language. Typing filters this in memory,
+  /// so no asset read or parse happens per keystroke.
+  List<VocabularyWord> _allWords = [];
+
+  /// The filtered view rendered in the list.
   List<VocabularyWord> _words = [];
   bool _isLoading = true;
   String _searchQuery = '';
+  Timer? _searchTimer;
 
   @override
   void initState() {
@@ -27,38 +49,69 @@ class _VocabularyScreenState extends State<VocabularyScreen> {
     _loadVocabulary();
   }
 
+  @override
+  void dispose() {
+    _searchTimer?.cancel();
+    super.dispose();
+  }
+
   Future<void> _loadVocabulary() async {
     setState(() => _isLoading = true);
 
-    if (_searchQuery.isNotEmpty) {
-      final results = await _vocabularyService.searchWords(_selectedLanguage, _searchQuery);
-      setState(() {
-        _words = results;
-        _isLoading = false;
-      });
-    } else if (_selectedCategory != null) {
-      final words = await _vocabularyService.getWordsByCategory(_selectedLanguage, _selectedCategory!);
-      setState(() {
-        _words = words;
-        _isLoading = false;
-      });
-    } else {
-      final words = await _vocabularyService.loadVocabulary(_selectedLanguage);
-      setState(() {
-        _words = words;
-        _isLoading = false;
-      });
+    final words = await _vocabularyService
+        .loadVocabulary(ref.read(selectedLanguageProvider));
+    if (!mounted) return;
+    setState(() {
+      _allWords = words;
+      _words = _filteredWords();
+      _isLoading = false;
+    });
+  }
+
+  /// Filter the in-memory list, preserving the previous precedence: an active
+  /// query searches the whole language, otherwise the category filter applies.
+  List<VocabularyWord> _filteredWords() {
+    final query = _searchQuery.trim().toLowerCase();
+    if (query.isNotEmpty) {
+      return _allWords
+          .where((w) =>
+              w.word.toLowerCase().contains(query) ||
+              w.translation.toLowerCase().contains(query) ||
+              (w.pronunciation?.toLowerCase().contains(query) ?? false))
+          .toList();
     }
+    final category = _selectedCategory;
+    if (category != null) {
+      return _allWords.where((w) => w.category == category).toList();
+    }
+    return _allWords;
+  }
+
+  /// Debounce typing, then re-filter locally without showing a spinner.
+  void _onSearchChanged(String value) {
+    _searchQuery = value;
+    _searchTimer?.cancel();
+    _searchTimer = Timer(_searchDebounce, () {
+      if (!mounted) return;
+      setState(() => _words = _filteredWords());
+    });
   }
 
   @override
   Widget build(BuildContext context) {
+    // Reload whenever the shared language changes — including changes made from
+    // the Practice tab, since both tabs stay alive in the IndexedStack (ST-1).
+    ref.listen<String>(selectedLanguageProvider, (previous, next) {
+      if (previous != next) _loadVocabulary();
+    });
+    final selectedLanguage = ref.watch(selectedLanguageProvider);
     return Scaffold(
       appBar: AppBar(
-        title: Text('Vocabulary', style: GoogleFonts.notoSansEthiopic()),
+        title: Text('Vocabulary', style: AppFonts.ethiopicStyle()),
         actions: [
           IconButton(
             icon: const Icon(Icons.filter_list),
+            tooltip: 'Filter by category',
             onPressed: _showFilterDialog,
           ),
         ],
@@ -73,10 +126,7 @@ class _VocabularyScreenState extends State<VocabularyScreen> {
                 hintText: 'Search words...',
                 prefixIcon: Icon(Icons.search),
               ),
-              onChanged: (value) {
-                setState(() => _searchQuery = value);
-                _loadVocabulary();
-              },
+              onChanged: _onSearchChanged,
             ),
           ),
 
@@ -88,11 +138,12 @@ class _VocabularyScreenState extends State<VocabularyScreen> {
                 Expanded(
                   child: ChoiceChip(
                     label: const Text('Amharic'),
-                    selected: _selectedLanguage == 'am',
+                    selected: selectedLanguage == 'am',
                     onSelected: (selected) {
                       if (selected) {
-                        setState(() => _selectedLanguage = 'am');
-                        _loadVocabulary();
+                        ref
+                            .read(selectedLanguageProvider.notifier)
+                            .select('am');
                       }
                     },
                   ),
@@ -101,11 +152,12 @@ class _VocabularyScreenState extends State<VocabularyScreen> {
                 Expanded(
                   child: ChoiceChip(
                     label: const Text('Oromo'),
-                    selected: _selectedLanguage == 'om',
+                    selected: selectedLanguage == 'om',
                     onSelected: (selected) {
                       if (selected) {
-                        setState(() => _selectedLanguage = 'om');
-                        _loadVocabulary();
+                        ref
+                            .read(selectedLanguageProvider.notifier)
+                            .select('om');
                       }
                     },
                   ),
@@ -132,9 +184,11 @@ class _VocabularyScreenState extends State<VocabularyScreen> {
                             child: ListTile(
                               title: Text(
                                 word.word,
-                                style: GoogleFonts.notoSansEthiopic(
-                                  fontSize: 20,
-                                  fontWeight: FontWeight.bold,
+                                style: AppFonts.ethiopicStyle(
+                                  const TextStyle(
+                                    fontSize: 20,
+                                    fontWeight: FontWeight.bold,
+                                  ),
                                 ),
                               ),
                               subtitle: Column(
@@ -151,7 +205,8 @@ class _VocabularyScreenState extends State<VocabularyScreen> {
                                     ),
                                 ],
                               ),
-                              trailing: _buildMasteryIndicator(word.masteryLevel),
+                              trailing:
+                                  _buildMasteryIndicator(word.masteryLevel),
                             ),
                           );
                         },
@@ -168,16 +223,21 @@ class _VocabularyScreenState extends State<VocabularyScreen> {
   }
 
   Widget _buildMasteryIndicator(int level) {
+    // Dark text on a light chip (A2/UX-4): the semantic colour is used as the
+    // label, not the fill, so every level clears WCAG AA (≥4.5:1) instead of the
+    // old white-on-warning (1.1:1) / white-on-success (2.8:1) combinations.
+    final color = _getMasteryColor(level);
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
       decoration: BoxDecoration(
-        color: _getMasteryColor(level),
+        color: AppColors.chipSurfaceLight,
         borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: color.withOpacity(0.5)),
       ),
       child: Text(
         _getMasteryLabel(level),
-        style: const TextStyle(
-          color: Colors.white,
+        style: TextStyle(
+          color: color,
           fontSize: 12,
           fontWeight: FontWeight.bold,
         ),
@@ -240,8 +300,9 @@ class _VocabularyScreenState extends State<VocabularyScreen> {
   }
 
   Future<void> _startFlashcardPractice() async {
-    final wordsToReview = await _vocabularyService.getWordsForReview(_selectedLanguage);
-    
+    final wordsToReview = await _vocabularyService
+        .getWordsForReview(ref.read(selectedLanguageProvider));
+
     if (wordsToReview.isEmpty) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
@@ -256,7 +317,8 @@ class _VocabularyScreenState extends State<VocabularyScreen> {
       MaterialPageRoute(
         builder: (context) => FlashcardScreen(
           words: wordsToReview,
-          vocabularyService: _vocabularyService,
+          ai: widget.ai,
+          services: widget.services,
         ),
       ),
     );

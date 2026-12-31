@@ -1,6 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:confetti/confetti.dart';
-import '../services/vocabulary_service.dart';
+import 'package:just_audio/just_audio.dart';
+import '../ai_service.dart';
+import '../services/app_services.dart';
+import '../models/achievement.dart';
 import '../models/vocabulary_word.dart';
 import '../theme/app_colors.dart';
 import '../services/challenge_service.dart';
@@ -10,12 +13,14 @@ import '../services/browser_tts_service.dart';
 /// Flashcard practice screen with swipe gestures
 class FlashcardScreen extends StatefulWidget {
   final List<VocabularyWord> words;
-  final VocabularyService vocabularyService;
+  final AIService ai;
+  final AppServices services;
 
   const FlashcardScreen({
     super.key,
     required this.words,
-    required this.vocabularyService,
+    required this.ai,
+    required this.services,
   });
 
   @override
@@ -27,42 +32,111 @@ class _FlashcardScreenState extends State<FlashcardScreen> {
   bool _showTranslation = false;
   late ConfettiController _confettiController;
   int _correctCount = 0;
-  final ChallengeService _challengeService = ChallengeService();
+
+  /// Guards against a rapid double-tap submitting the same card twice.
+  bool _isSubmitting = false;
+  late final ChallengeService _challengeService = widget.services.challenge;
   final BrowserTTSService _tts = BrowserTTSService();
+  final AudioPlayer _player = AudioPlayer();
 
   @override
   void initState() {
     super.initState();
-    _confettiController = ConfettiController(duration: const Duration(seconds: 2));
+    _confettiController =
+        ConfettiController(duration: const Duration(seconds: 2));
   }
 
   @override
   void dispose() {
     _confettiController.dispose();
+    _player.dispose();
     super.dispose();
   }
 
   void _nextCard(ReviewQuality quality) async {
-    // Submit review
-    await widget.vocabularyService.submitReview(widget.words[_currentIndex], quality);
+    // Ignore repeat taps while the previous review is still being saved.
+    if (_isSubmitting) return;
+    setState(() => _isSubmitting = true);
+    try {
+      // Submit review
+      await widget.services.vocabulary
+          .submitReview(widget.words[_currentIndex], quality);
 
-    // Update challenge progress
-    await _challengeService.updateProgress(ChallengeType.flashcards, 1);
-    await _challengeService.updateProgress(ChallengeType.vocabulary, 1);
+      // Update challenge progress
+      await _challengeService.updateProgress(ChallengeType.flashcards, 1);
+      await _challengeService.updateProgress(ChallengeType.vocabulary, 1);
 
-    if (quality == ReviewQuality.good || quality == ReviewQuality.perfect) {
-      _correctCount++;
+      if (quality == ReviewQuality.good || quality == ReviewQuality.perfect) {
+        _correctCount++;
+      }
+
+      if (_currentIndex < widget.words.length - 1) {
+        if (!mounted) return;
+        setState(() {
+          _currentIndex++;
+          _showTranslation = false;
+        });
+      } else {
+        // Session complete — persist accuracy so progress/achievements update.
+        final accuracy =
+            (_correctCount / widget.words.length * 100).round().toDouble();
+        final unlocked =
+            await widget.services.progress.updateAccuracy(accuracy);
+        if (!mounted) return;
+        _showUnlockedAchievements(unlocked);
+        // Skip the confetti burst when the OS asks for reduced motion (A5).
+        if (!MediaQuery.of(context).disableAnimations) {
+          _confettiController.play();
+        }
+        _showCompletionDialog();
+      }
+    } finally {
+      if (mounted) setState(() => _isSubmitting = false);
     }
+  }
 
-    if (_currentIndex < widget.words.length - 1) {
-      setState(() {
-        _currentIndex++;
-        _showTranslation = false;
-      });
-    } else {
-      // Session complete
-      _confettiController.play();
-      _showCompletionDialog();
+  /// Advance to the next card without grading the current one. A skip leaves
+  /// the word's SRS state untouched (it will resurface as due), and is a no-op
+  /// on the final card where there is nothing to skip past.
+  void _skipCard() {
+    if (_isSubmitting || _currentIndex >= widget.words.length - 1) return;
+    setState(() {
+      _currentIndex++;
+      _showTranslation = false;
+    });
+  }
+
+  void _showUnlockedAchievements(List<Achievement> achievements) {
+    if (achievements.isEmpty) return;
+    final titles = achievements.map((a) => a.title).join(', ');
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text('🏆 Achievement unlocked: $titles'),
+        duration: const Duration(seconds: 4),
+      ),
+    );
+  }
+
+  /// Speak a word using the browser synthesizer on web, falling back to the
+  /// Addis AI TTS API on platforms without the Web Speech API (mobile).
+  Future<void> _speakWord(VocabularyWord word) async {
+    if (_tts.isAvailable()) {
+      await _tts.speak(word.word, languageCode: word.languageCode);
+      return;
+    }
+    try {
+      final audioFile =
+          await widget.ai.textToSpeech(word.word, word.languageCode);
+      await _player.setFilePath(audioFile.path);
+      await _player.play();
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Audio unavailable: $e'),
+          duration: const Duration(seconds: 3),
+        ),
+      );
     }
   }
 
@@ -162,13 +236,19 @@ class _FlashcardScreenState extends State<FlashcardScreen> {
                                   ? Column(
                                       key: const ValueKey('translation'),
                                       children: [
-                                        Text(
-                                          word.translation,
-                                          style: const TextStyle(
-                                            fontSize: 32,
-                                            fontWeight: FontWeight.bold,
+                                        // scaleDown keeps the word legible instead
+                                        // of clipping once the system text scale is
+                                        // raised (A4, verified at 200 %).
+                                        FittedBox(
+                                          fit: BoxFit.scaleDown,
+                                          child: Text(
+                                            word.translation,
+                                            style: const TextStyle(
+                                              fontSize: 32,
+                                              fontWeight: FontWeight.bold,
+                                            ),
+                                            textAlign: TextAlign.center,
                                           ),
-                                          textAlign: TextAlign.center,
                                         ),
                                         if (word.pronunciation != null) ...[
                                           const SizedBox(height: 16),
@@ -195,40 +275,30 @@ class _FlashcardScreenState extends State<FlashcardScreen> {
                                         ],
                                       ],
                                     )
-                                  : Text(
-                                      word.word,
+                                  : FittedBox(
                                       key: const ValueKey('word'),
-                                      style: const TextStyle(
-                                        fontFamily: 'NotoSansEthiopic',
-                                        fontSize: 48,
-                                        fontWeight: FontWeight.bold,
+                                      fit: BoxFit.scaleDown,
+                                      child: Text(
+                                        word.word,
+                                        style: const TextStyle(
+                                          fontFamily: 'NotoSansEthiopic',
+                                          fontSize: 48,
+                                          fontWeight: FontWeight.bold,
+                                        ),
+                                        textAlign: TextAlign.center,
                                       ),
-                                      textAlign: TextAlign.center,
                                     ),
                             ),
                             const SizedBox(height: 24),
-                            
+
                             // TTS Button
                             IconButton(
                               icon: const Icon(Icons.volume_up, size: 32),
                               color: AppColors.primary,
-                              onPressed: () {
-                                if (_tts.isAvailable()) {
-                                  _tts.speak(
-                                    word.word,
-                                    languageCode: word.languageCode,
-                                  );
-                                } else {
-                                  ScaffoldMessenger.of(context).showSnackBar(
-                                    const SnackBar(
-                                      content: Text('🔊 Text-to-speech not available'),
-                                      duration: Duration(seconds: 2),
-                                    ),
-                                  );
-                                }
-                              },
+                              tooltip: 'Hear this word',
+                              onPressed: () => _speakWord(word),
                             ),
-                            
+
                             const SizedBox(height: 16),
                             Text(
                               _showTranslation
@@ -255,7 +325,8 @@ class _FlashcardScreenState extends State<FlashcardScreen> {
                     children: [
                       const Text(
                         'How well did you know this word?',
-                        style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+                        style: TextStyle(
+                            fontSize: 16, fontWeight: FontWeight.bold),
                       ),
                       const SizedBox(height: 16),
                       Row(
@@ -265,28 +336,45 @@ class _FlashcardScreenState extends State<FlashcardScreen> {
                             '❌',
                             'Again',
                             AppColors.error,
-                            () => _nextCard(ReviewQuality.again),
+                            _isSubmitting
+                                ? null
+                                : () => _nextCard(ReviewQuality.again),
                           ),
                           _buildAnswerButton(
                             '😐',
                             'Hard',
                             Colors.orange,
-                            () => _nextCard(ReviewQuality.hard),
+                            _isSubmitting
+                                ? null
+                                : () => _nextCard(ReviewQuality.hard),
                           ),
                           _buildAnswerButton(
                             '✅',
                             'Good',
                             AppColors.success,
-                            () => _nextCard(ReviewQuality.good),
+                            _isSubmitting
+                                ? null
+                                : () => _nextCard(ReviewQuality.good),
                           ),
                           _buildAnswerButton(
                             '⭐',
                             'Perfect',
                             AppColors.accent,
-                            () => _nextCard(ReviewQuality.perfect),
+                            _isSubmitting
+                                ? null
+                                : () => _nextCard(ReviewQuality.perfect),
                           ),
                         ],
                       ),
+                      // Skipping is only meaningful while cards remain.
+                      if (_currentIndex < widget.words.length - 1) ...[
+                        const SizedBox(height: 8),
+                        TextButton.icon(
+                          onPressed: _isSubmitting ? null : _skipCard,
+                          icon: const Icon(Icons.skip_next),
+                          label: const Text('Skip'),
+                        ),
+                      ],
                     ],
                   ),
                 ),
@@ -316,7 +404,8 @@ class _FlashcardScreenState extends State<FlashcardScreen> {
     );
   }
 
-  Widget _buildAnswerButton(String emoji, String label, Color color, VoidCallback onPressed) {
+  Widget _buildAnswerButton(
+      String emoji, String label, Color color, VoidCallback? onPressed) {
     return Expanded(
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 4),
@@ -331,7 +420,11 @@ class _FlashcardScreenState extends State<FlashcardScreen> {
           ),
           child: Column(
             children: [
-              Text(emoji, style: const TextStyle(fontSize: 20)),
+              // The emoji is decorative; the text label below is the
+              // accessible name, so screen readers announce "Again", etc.
+              ExcludeSemantics(
+                child: Text(emoji, style: const TextStyle(fontSize: 20)),
+              ),
               const SizedBox(height: 4),
               Text(
                 label,

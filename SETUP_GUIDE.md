@@ -15,7 +15,6 @@ ethio_tutor/
 │           └── main/
 │               └── AndroidManifest.xml
 ├── pubspec.yaml          # Dependencies and project config
-├── .env                  # Environment variables (not committed)
 ├── README.md             # Project documentation
 ├── SETUP_GUIDE.md        # This file
 ├── build_apk.bat         # Windows build script
@@ -56,14 +55,21 @@ This will install all the required packages listed in pubspec.yaml.
 
 ### 4. Set Up API Key
 
-1. Register at [addisassistant.com](https://addisassistant.com) to get your API key
-2. Create a `.env` file in the project root (already exists with template)
-3. Replace `your_addis_ai_api_key_here` with your actual API key:
+Secrets are **never bundled** in the app assets. They are injected at build/run
+time with `--dart-define` (the compiler strips the value from the artifact). At
+runtime the user can override the key from the in-app setup screen, where it is
+stored in the platform secure storage (Android Keystore / iOS Keychain).
 
-```env
-ADDIS_AI_API_KEY=your_actual_api_key_here
-BASE_URL=https://api.addisassistant.com/api/v1
+1. Register at [addisassistant.com](https://addisassistant.com) to get your API key
+2. Run or build with your key supplied as an environment define:
+
+```bash
+flutter run \
+  --dart-define=ADDIS_AI_API_KEY=your_actual_api_key_here \
+  --dart-define=BASE_URL=https://api.addisassistant.com/api/v1
 ```
+
+`BASE_URL` is optional and defaults to `https://api.addisassistant.com/api/v1`.
 
 ## Running the Application
 
@@ -120,7 +126,7 @@ chmod +x build_apk.sh
 - `just_audio`: For playing AI voice responses
 - `path_provider`: For handling file paths on device
 - `permission_handler`: For requesting necessary permissions
-- `flutter_dotenv`: For managing API keys securely
+- `flutter_secure_storage`: For storing the API key in the OS-level secure store
 - `google_fonts`: For proper Ethiopian script rendering
 
 ## Troubleshooting
@@ -128,7 +134,7 @@ chmod +x build_apk.sh
 ### Common Issues:
 
 1. **Missing Permissions:** Make sure to grant microphone permission to the app
-2. **API Key Errors:** Verify your API key is correctly entered in `.env`
+2. **API Key Errors:** Verify your key is passed via `--dart-define` or entered in the in-app setup screen
 3. **Network Issues:** Ensure device has internet connection for API calls
 4. **Build Failures:** Run `flutter clean` and `flutter pub get` before rebuilding
 
@@ -150,14 +156,17 @@ The app connects to Addis AI APIs:
 
 ## Security Notes
 
-- Store API keys in `.env` file which should not be committed to version control
-- The app handles permissions appropriately for voice recording
-- All API communication happens over HTTPS
+- Secrets are injected with `--dart-define` and are never bundled in app assets.
+- The runtime API key is stored in the platform secure storage, not in plaintext
+  preferences.
+- The app handles permissions appropriately for voice recording.
+- All API communication happens over HTTPS.
 
-### Urgent: If you previously committed `.env` with a real key
+### Urgent: If you previously committed a real API key
 
 - Rotate the exposed Addis AI API key immediately from your Addis AI dashboard.
-- After rotation, update your local `.env` with the new key and do NOT commit it.
+- Supply the new key via `--dart-define` (or the in-app setup screen) and never
+  commit it.
 
 ### Android signing (release)
 
@@ -169,14 +178,17 @@ keytool -genkey -v -keystore %USERPROFILE%\my-release-key.jks -alias my-key-alia
 
 2. Copy `android/key.properties.template` to `android/key.properties` and fill the values (do NOT commit `android/key.properties`).
 
-3. Ensure your `android/app/build.gradle` references `key.properties` as shown in Flutter docs.
+3. `android/app/build.gradle` already reads `android/key.properties` and refuses
+   to build a **release** artifact without it. `storeFile` is resolved relative
+   to `android/app/`, so use `storeFile=upload-keystore.jks` when the keystore
+   lives at `android/app/upload-keystore.jks`.
 
 Optional helper: there's a helper script at `scripts/create_keystore.ps1` that runs `keytool` interactively and creates a keystore for you (Windows PowerShell). After running it, update `android/key.properties` from the template.
 
 ### CI and pre-commit hooks
 
-- A GitHub Actions workflow is included at `.github/workflows/flutter-ci.yml` which runs `flutter analyze` and `flutter test` on PRs. It will fail if a `.env` file is present in the repo.
-- The repository also includes a workflow to build a signed release AAB/APK on GitHub Actions. This allows you to build release artifacts without installing Flutter locally. To use it you must add the following repository secrets (Settings → Secrets → Actions):
+- `.github/workflows/ci.yml` runs `flutter analyze --fatal-warnings` and `flutter test --coverage` on PRs, and fails if an env file is committed.
+- `.github/workflows/release.yml` builds a signed release App Bundle (AAB) on GitHub Actions. To use it you must add the following repository secrets (Settings → Secrets → Actions):
 
    - `ADDIS_AI_API_KEY` — your Addis AI API key (string)
    - `BASE_URL` — optional, defaults to https://api.addisassistant.com/api/v1 (string)
@@ -201,7 +213,7 @@ keytool -genkey -v -keystore C:\path\to\upload-keystore.jks -alias my-key-alias 
 
 3. Copy the contents of `keystore.base64.txt` and paste into the `ANDROID_KEYSTORE_BASE64` secret in GitHub repo settings. Add the other secrets (`KEYSTORE_PASSWORD`, `KEY_PASSWORD`, `KEY_ALIAS`, `ADDIS_AI_API_KEY`, `BASE_URL`) in the Secrets UI.
 
-4. Trigger the release build from the Actions tab (there's also an option to trigger on push to `main`). The workflow will create a `.env` from `ADDIS_AI_API_KEY`, decode and write the keystore, create `android/key.properties` at build time, build an AAB, and upload it as an artifact you can download.
+4. Trigger the release build from the Actions tab (or push a `v*` tag). The workflow decodes the keystore, writes `android/key.properties`, builds an AAB with the key/Base URL injected via `--dart-define`, and uploads it as an artifact you can download.
 - A local git hook template is available at `.githooks/pre-commit`. To enable it locally run:
 
 ```bash

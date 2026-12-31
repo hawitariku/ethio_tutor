@@ -1,49 +1,57 @@
 import 'dart:convert';
 import 'package:flutter/services.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 import '../models/vocabulary_word.dart';
+import 'key_value_store.dart';
 
 /// Service for managing vocabulary and flashcard practice
 class VocabularyService {
-  static const String _vocabularyKey = 'vocabulary_data';
-  
-  List<VocabularyWord>? _cachedWords;
+  /// Legacy single-key store used before progress was split per language.
+  static const String _legacyVocabularyKey = 'vocabulary_data';
+
+  /// Per-language persistence key: progress for one language must never
+  /// overwrite another language's progress.
+  static String _storageKey(String languageCode) =>
+      'vocabulary_data_$languageCode';
+
+  /// Persistence seam; defaulted to SharedPreferences for production callers
+  /// and injectable for hermetic tests.
+  final KeyValueStore _store;
+
+  VocabularyService({KeyValueStore? store})
+      : _store = store ?? const SharedPreferencesStore();
+
+  /// Per-language cache so switching language neither returns an empty list
+  /// nor merges two languages together.
+  final Map<String, List<VocabularyWord>> _cache = {};
 
   /// Load vocabulary from assets and user progress
   Future<List<VocabularyWord>> loadVocabulary(String languageCode) async {
-    if (_cachedWords != null) {
-      return _cachedWords!.where((w) => w.languageCode == languageCode).toList();
+    final cached = _cache[languageCode];
+    if (cached != null) {
+      return cached;
     }
 
     // Load base vocabulary from assets
     final baseWords = await _loadBaseVocabulary(languageCode);
-    
-    // Load user progress for these words
-    final userProgress = await _loadUserProgress();
-    
+
+    // Load user progress for these words (for this language only)
+    final userProgress = await _loadUserProgress(languageCode);
+
     // Merge base vocabulary with user progress
     final mergedWords = <VocabularyWord>[];
     for (final baseWord in baseWords) {
-      final userWord = userProgress[baseWord.id];
-      if (userWord != null) {
-        // Use user's progress
-        mergedWords.add(userWord);
-      } else {
-        // New word, add to list
-        mergedWords.add(baseWord);
-      }
+      mergedWords.add(userProgress[baseWord.id] ?? baseWord);
     }
 
-    _cachedWords = mergedWords;
-    return mergedWords.where((w) => w.languageCode == languageCode).toList();
+    _cache[languageCode] = mergedWords;
+    return mergedWords;
   }
 
   /// Load base vocabulary from assets
   Future<List<VocabularyWord>> _loadBaseVocabulary(String languageCode) async {
     try {
-      final jsonString = await rootBundle.loadString(
-        'assets/vocabulary/${languageCode}_basic.json'
-      );
+      final jsonString = await rootBundle
+          .loadString('assets/vocabulary/${languageCode}_basic.json');
       final List<dynamic> jsonList = jsonDecode(jsonString);
       return jsonList.map((json) => VocabularyWord.fromJson(json)).toList();
     } catch (e) {
@@ -144,33 +152,58 @@ class VocabularyService {
     return [];
   }
 
-  /// Load user's vocabulary progress from local storage
-  Future<Map<String, VocabularyWord>> _loadUserProgress() async {
-    final prefs = await SharedPreferences.getInstance();
-    final jsonString = prefs.getString(_vocabularyKey);
-    
+  /// Load user's vocabulary progress from local storage for [languageCode]
+  Future<Map<String, VocabularyWord>> _loadUserProgress(
+      String languageCode) async {
+    var jsonString = await _store.getString(_storageKey(languageCode));
+
+    // One-time migration from the legacy single-key store, keeping only the
+    // entries that belong to this language.
+    if (jsonString == null) {
+      final legacy = await _store.getString(_legacyVocabularyKey);
+      if (legacy != null) {
+        try {
+          final List<dynamic> jsonList = jsonDecode(legacy);
+          final all =
+              jsonList.map((json) => VocabularyWord.fromJson(json)).toList();
+          final forLanguage =
+              all.where((w) => w.languageCode == languageCode).toList();
+          jsonString = jsonEncode(forLanguage.map((w) => w.toJson()).toList());
+          await _store.setString(_storageKey(languageCode), jsonString);
+        } catch (_) {
+          // Ignore malformed legacy data.
+        }
+      }
+    }
+
     if (jsonString != null) {
       final List<dynamic> jsonList = jsonDecode(jsonString);
-      final words = jsonList.map((json) => VocabularyWord.fromJson(json)).toList();
+      final words =
+          jsonList.map((json) => VocabularyWord.fromJson(json)).toList();
       return {for (var word in words) word.id: word};
     }
-    
+
     return {};
   }
 
-  /// Save vocabulary progress
+  /// Save vocabulary progress for a single language.
+  ///
+  /// The language is derived from the words themselves, so writing one
+  /// language's progress never clobbers another language's stored progress.
   Future<void> saveProgress(List<VocabularyWord> words) async {
-    final prefs = await SharedPreferences.getInstance();
+    if (words.isEmpty) return;
+    final languageCode = words.first.languageCode;
     final jsonList = words.map((w) => w.toJson()).toList();
-    await prefs.setString(_vocabularyKey, jsonEncode(jsonList));
-    _cachedWords = words;
+    await _store.setString(_storageKey(languageCode), jsonEncode(jsonList));
+    _cache[languageCode] = words;
   }
 
   /// Get words that need review
-  Future<List<VocabularyWord>> getWordsForReview(String languageCode, {int limit = 20}) async {
+  Future<List<VocabularyWord>> getWordsForReview(String languageCode,
+      {int limit = 20}) async {
     final allWords = await loadVocabulary(languageCode);
     final wordsNeedingReview = allWords.where((w) => w.needsReview()).toList();
-    
+
     // Sort by next review date (earliest first)
     wordsNeedingReview.sort((a, b) {
       if (a.nextReviewDate == null && b.nextReviewDate == null) return 0;
@@ -178,20 +211,29 @@ class VocabularyService {
       if (b.nextReviewDate == null) return 1;
       return a.nextReviewDate!.compareTo(b.nextReviewDate!);
     });
-    
+
     return wordsNeedingReview.take(limit).toList();
   }
 
   /// Submit a review for a word
+  ///
+  /// Throws [ArgumentError] if [word] is not part of the stored vocabulary for
+  /// its language, rather than silently dropping the review.
   Future<void> submitReview(VocabularyWord word, ReviewQuality quality) async {
     final allWords = await loadVocabulary(word.languageCode);
     final index = allWords.indexWhere((w) => w.id == word.id);
-    
-    if (index != -1) {
-      word.updateReview(quality);
-      allWords[index] = word;
-      await saveProgress(allWords);
+
+    if (index == -1) {
+      throw ArgumentError.value(
+        word.id,
+        'word',
+        'Not found in vocabulary for "${word.languageCode}"',
+      );
     }
+
+    word.updateReview(quality);
+    allWords[index] = word;
+    await saveProgress(allWords);
   }
 
   /// Get words by category
@@ -210,14 +252,16 @@ class VocabularyService {
   }
 
   /// Search words
-  Future<List<VocabularyWord>> searchWords(String languageCode, String query) async {
+  Future<List<VocabularyWord>> searchWords(
+      String languageCode, String query) async {
     final allWords = await loadVocabulary(languageCode);
     final lowerQuery = query.toLowerCase();
-    
-    return allWords.where((w) =>
-      w.word.toLowerCase().contains(lowerQuery) ||
-      w.translation.toLowerCase().contains(lowerQuery) ||
-      (w.pronunciation?.toLowerCase().contains(lowerQuery) ?? false)
-    ).toList();
+
+    return allWords
+        .where((w) =>
+            w.word.toLowerCase().contains(lowerQuery) ||
+            w.translation.toLowerCase().contains(lowerQuery) ||
+            (w.pronunciation?.toLowerCase().contains(lowerQuery) ?? false))
+        .toList();
   }
 }

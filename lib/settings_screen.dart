@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'screens/api_key_setup_screen.dart';
 
 class SettingsScreen extends StatefulWidget {
   final ValueNotifier<ThemeMode>? themeNotifier;
@@ -23,13 +24,20 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
   Future<void> _loadSettings() async {
     SharedPreferences prefs = await SharedPreferences.getInstance();
+    if (!mounted) return;
     setState(() {
       _voiceFeedbackEnabled = prefs.getBool('voiceFeedback') ?? true;
       _speechSpeed = prefs.getDouble('speechSpeed') ?? 1.0;
-      final themeIndex = prefs.getInt('themeMode') ?? ThemeMode.system.index;
+      final storedIndex = prefs.getInt('themeMode') ?? ThemeMode.system.index;
+      // Clamp the stored index so corrupt data can never throw a RangeError.
+      final themeIndex =
+          (storedIndex >= 0 && storedIndex < ThemeMode.values.length)
+              ? storedIndex
+              : ThemeMode.system.index;
       _themeMode = ThemeMode.values[themeIndex];
       // Sync notifier if provided
-      if (widget.themeNotifier != null && widget.themeNotifier!.value != _themeMode) {
+      if (widget.themeNotifier != null &&
+          widget.themeNotifier!.value != _themeMode) {
         widget.themeNotifier!.value = _themeMode;
       }
     });
@@ -156,11 +164,45 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   const Text(
+                    'AI Integration',
+                    style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+                  ),
+                  const SizedBox(height: 8),
+                  ListTile(
+                    contentPadding: EdgeInsets.zero,
+                    leading: const Icon(Icons.vpn_key),
+                    title: const Text('Addis AI API Key'),
+                    subtitle: const Text(
+                      'Used for AI conversation, speech recognition and voice feedback',
+                    ),
+                    trailing: const Icon(Icons.chevron_right),
+                    onTap: () {
+                      Navigator.push(
+                        context,
+                        MaterialPageRoute(
+                          builder: (context) => const ApiKeySetupScreen(),
+                        ),
+                      );
+                    },
+                  ),
+                ],
+              ),
+            ),
+          ),
+          const SizedBox(height: 16),
+          Card(
+            child: Padding(
+              padding: const EdgeInsets.all(16.0),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Text(
                     'Learning Options',
                     style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
                   ),
                   const SizedBox(height: 8),
-                  const Text('Coming soon: Lesson plans, vocabulary lists, and progress tracking.'),
+                  const Text(
+                      'Coming soon: Lesson plans, vocabulary lists, and progress tracking.'),
                 ],
               ),
             ),

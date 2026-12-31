@@ -4,6 +4,13 @@ plugins {
     id "dev.flutter.flutter-gradle-plugin"
 }
 
+// Load release signing configuration from android/key.properties (git-ignored).
+def keystoreProperties = new Properties()
+def keystorePropertiesFile = rootProject.file("key.properties")
+def hasReleaseSigning = keystorePropertiesFile.exists()
+if (hasReleaseSigning) {
+    keystoreProperties.load(new FileInputStream(keystorePropertiesFile))
+}
 
 android {
     namespace "com.example.ethio_tutor"
@@ -41,13 +48,33 @@ android {
             keyAlias 'androiddebugkey'
             keyPassword 'android'
         }
+        if (hasReleaseSigning) {
+            release {
+                keyAlias keystoreProperties['keyAlias']
+                keyPassword keystoreProperties['keyPassword']
+                storeFile file(keystoreProperties['storeFile'])
+                storePassword keystoreProperties['storePassword']
+            }
+        }
     }
 
     buildTypes {
         release {
-            // Only use debug signing if the file exists (to avoid CI failure)
-            if (file('debug.keystore').exists()) {
-                signingConfig signingConfigs.debug
+            if (hasReleaseSigning) {
+                signingConfig signingConfigs.release
+            } else {
+                // Fail only when a release artifact is actually requested, so
+                // debug builds stay usable without a keystore present.
+                def releaseRequested = gradle.startParameter.taskNames.any {
+                    it.toLowerCase().contains('release')
+                }
+                if (releaseRequested) {
+                    throw new GradleException(
+                        "Release signing is not configured. Create android/key.properties " +
+                        "(storePassword, keyPassword, keyAlias, storeFile) before building a " +
+                        "release. See docs/SETUP_GUIDE.md."
+                    )
+                }
             }
         }
     }

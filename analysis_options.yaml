@@ -1,0 +1,17 @@
+# Static analysis configuration for Ethio Tutor.
+#
+# Activating `flutter_lints` turns on the recommended Flutter/Dart lint set so
+# code-quality issues (e.g. `avoid_print`, unused imports, missing `const`)
+# surface in `flutter analyze` and in the IDE instead of relying on review.
+#
+# See: https://dart.dev/guides/language/analysis-options
+analyzer:
+  exclude:
+    - build/**
+    - android/**
+include: package:flutter_lints/flutter.yaml
+
+linter:
+  rules:
+    # Project-specific overrides go here. Prefer `// ignore: <rule>` on a single
+    # line over disabling a rule project-wide.

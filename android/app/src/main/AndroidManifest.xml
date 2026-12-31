@@ -4,13 +4,13 @@
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <uses-permission android:name="android.permission.INTERNET" />
     <!-- WRITE/READ_EXTERNAL_STORAGE removed: app writes to temporary/cache directories and does not require external storage permission. -->
-    <uses-permission android:name="android.permission.BLUETOOTH" />
-    <uses-permission android:name="android.permission.BLUETOOTH_ADMIN" />
+    <!-- BLUETOOTH permissions removed: TTS/STT use local audio I/O and never pair with Bluetooth devices. -->
 
     <application
         android:label="ethio_tutor"
         android:name="android.app.Application"
-        android:icon="@mipmap/ic_launcher">
+        android:icon="@mipmap/ic_launcher"
+        android:allowBackup="false">
         <activity
             android:name=".MainActivity"
             android:exported="true"

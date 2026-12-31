@@ -1,11 +1,6 @@
 import 'dart:convert';
 
-enum ChallengeType {
-  vocabulary,
-  flashcards,
-  practice,
-  conversation
-}
+enum ChallengeType { vocabulary, flashcards, practice, conversation }
 
 class DailyChallenge {
   final String id;
@@ -52,7 +47,7 @@ class DailyChallenge {
       'id': id,
       'title': title,
       'description': description,
-      'type': type.index,
+      'type': type.name,
       'targetValue': targetValue,
       'currentValue': currentValue,
       'rewardPoints': rewardPoints,
@@ -66,7 +61,7 @@ class DailyChallenge {
       id: json['id'],
       title: json['title'],
       description: json['description'],
-      type: ChallengeType.values[json['type']],
+      type: _challengeTypeFrom(json['type']),
       targetValue: json['targetValue'],
       currentValue: json['currentValue'] ?? 0,
       rewardPoints: json['rewardPoints'],
@@ -75,10 +70,26 @@ class DailyChallenge {
     );
   }
 
+  /// Decode a challenge type from its name (current format) or its index
+  /// (legacy format), tolerating unknown or out-of-range values.
+  static ChallengeType _challengeTypeFrom(dynamic value) {
+    if (value is String) {
+      return ChallengeType.values.firstWhere(
+        (type) => type.name == value,
+        orElse: () => ChallengeType.vocabulary,
+      );
+    }
+    if (value is int && value >= 0 && value < ChallengeType.values.length) {
+      return ChallengeType.values[value];
+    }
+    return ChallengeType.vocabulary;
+  }
+
   String toJsonString() => jsonEncode(toJson());
 
   factory DailyChallenge.fromJsonString(String source) =>
       DailyChallenge.fromJson(jsonDecode(source));
 
-  double get progress => currentValue / targetValue;
+  double get progress =>
+      targetValue <= 0 ? 0 : (currentValue / targetValue).clamp(0, 1);
 }

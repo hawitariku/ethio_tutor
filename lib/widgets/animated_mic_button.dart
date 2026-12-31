@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'dart:math' as math;
 import '../theme/app_colors.dart';
 
 /// Animated microphone button with pulse effect
@@ -7,7 +6,7 @@ class AnimatedMicButton extends StatefulWidget {
   final VoidCallback onLongPressStart;
   final VoidCallback onLongPressEnd;
   final bool isRecording;
-  
+
   const AnimatedMicButton({
     super.key,
     required this.onLongPressStart,
@@ -40,20 +39,30 @@ class _AnimatedMicButtonState extends State<AnimatedMicButton>
     _pulseAnimation = Tween<double>(begin: 1.0, end: 1.3).animate(
       CurvedAnimation(parent: _controller, curve: Curves.easeInOut),
     );
+  }
 
-    if (widget.isRecording) {
-      _controller.repeat(reverse: true);
-    }
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _syncAnimation();
   }
 
   @override
   void didUpdateWidget(AnimatedMicButton oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (widget.isRecording && !oldWidget.isRecording) {
-      _controller.repeat(reverse: true);
-    } else if (!widget.isRecording && oldWidget.isRecording) {
+    _syncAnimation();
+  }
+
+  /// Drives the pulse from the recording state, unless the OS asks for reduced
+  /// motion (A5), in which case the ripple is held still.
+  void _syncAnimation() {
+    final shouldAnimate =
+        widget.isRecording && !MediaQuery.of(context).disableAnimations;
+    if (shouldAnimate) {
+      if (!_controller.isAnimating) _controller.repeat(reverse: true);
+    } else {
       _controller.stop();
-      _controller.reset();
+      _controller.value = 0;
     }
   }
 
@@ -65,64 +74,77 @@ class _AnimatedMicButtonState extends State<AnimatedMicButton>
 
   @override
   Widget build(BuildContext context) {
-    return GestureDetector(
-      onLongPressStart: (_) => widget.onLongPressStart(),
-      onLongPressEnd: (_) => widget.onLongPressEnd(),
-      child: AnimatedBuilder(
-        animation: _controller,
-        builder: (context, child) {
-          return Stack(
-            alignment: Alignment.center,
-            children: [
-              // Pulse ripple effect (only when recording)
-              if (widget.isRecording)
-                Transform.scale(
-                  scale: _pulseAnimation.value,
-                  child: Container(
-                    width: 100,
-                    height: 100,
-                    decoration: BoxDecoration(
-                      shape: BoxShape.circle,
-                      color: AppColors.error.withOpacity(0.3),
-                    ),
-                  ),
-                ),
-              
-              // Main button
-              Transform.scale(
-                scale: _scaleAnimation.value,
-                child: Container(
-                  width: 80,
-                  height: 80,
-                  decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    gradient: LinearGradient(
-                      colors: widget.isRecording
-                          ? [AppColors.error, AppColors.error.withOpacity(0.8)]
-                          : [AppColors.primary, AppColors.primaryDark],
-                      begin: Alignment.topLeft,
-                      end: Alignment.bottomRight,
-                    ),
-                    boxShadow: [
-                      BoxShadow(
-                        color: widget.isRecording
-                            ? AppColors.error.withOpacity(0.4)
-                            : AppColors.primary.withOpacity(0.4),
-                        blurRadius: 12,
-                        spreadRadius: 2,
+    final String hint = widget.isRecording
+        ? 'Release to stop recording'
+        : 'Press and hold to speak';
+    return Semantics(
+      button: true,
+      label: widget.isRecording ? 'Recording' : 'Record',
+      child: Tooltip(
+        message: hint,
+        child: GestureDetector(
+          onLongPressStart: (_) => widget.onLongPressStart(),
+          onLongPressEnd: (_) => widget.onLongPressEnd(),
+          child: AnimatedBuilder(
+            animation: _controller,
+            builder: (context, child) {
+              return Stack(
+                alignment: Alignment.center,
+                children: [
+                  // Pulse ripple effect (only when recording)
+                  if (widget.isRecording)
+                    Transform.scale(
+                      scale: _pulseAnimation.value,
+                      child: Container(
+                        width: 100,
+                        height: 100,
+                        decoration: BoxDecoration(
+                          shape: BoxShape.circle,
+                          color: AppColors.error.withOpacity(0.3),
+                        ),
                       ),
-                    ],
+                    ),
+
+                  // Main button
+                  Transform.scale(
+                    scale: _scaleAnimation.value,
+                    child: Container(
+                      width: 80,
+                      height: 80,
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        gradient: LinearGradient(
+                          colors: widget.isRecording
+                              ? [
+                                  AppColors.error,
+                                  AppColors.error.withOpacity(0.8)
+                                ]
+                              : [AppColors.primary, AppColors.primaryDark],
+                          begin: Alignment.topLeft,
+                          end: Alignment.bottomRight,
+                        ),
+                        boxShadow: [
+                          BoxShadow(
+                            color: widget.isRecording
+                                ? AppColors.error.withOpacity(0.4)
+                                : AppColors.primary.withOpacity(0.4),
+                            blurRadius: 12,
+                            spreadRadius: 2,
+                          ),
+                        ],
+                      ),
+                      child: Icon(
+                        widget.isRecording ? Icons.mic : Icons.mic_none,
+                        size: 40,
+                        color: Colors.white,
+                      ),
+                    ),
                   ),
-                  child: Icon(
-                    widget.isRecording ? Icons.mic : Icons.mic_none,
-                    size: 40,
-                    color: Colors.white,
-                  ),
-                ),
-              ),
-            ],
-          );
-        },
+                ],
+              );
+            },
+          ),
+        ),
       ),
     );
   }

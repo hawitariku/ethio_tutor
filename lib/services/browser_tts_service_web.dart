@@ -27,7 +27,7 @@ class BrowserTTSImpl {
     try {
       _synth!.cancel();
       final utterance = html.SpeechSynthesisUtterance(text);
-      
+
       if (languageCode != null) {
         utterance.lang = languageCode;
       }
@@ -46,11 +46,5 @@ class BrowserTTSImpl {
     if (isAvailable) {
       _synth!.cancel();
     }
-  }
-
-  bool isLanguageSupported(String languageCode) {
-    if (!isAvailable) return false;
-    final voices = _synth!.getVoices();
-    return voices.any((voice) => voice.lang.startsWith(languageCode));
   }
 }

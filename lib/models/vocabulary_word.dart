@@ -1,4 +1,4 @@
-import 'dart:convert';
+import 'srs_scheduler.dart';
 
 /// Vocabulary word for flashcard practice
 class VocabularyWord {
@@ -9,7 +9,7 @@ class VocabularyWord {
   final String? exampleSentence; // Example usage
   final String languageCode; // 'am' or 'om'
   final VocabularyCategory category;
-  
+
   // Spaced repetition data
   int masteryLevel; // 0-5, higher = better mastered
   DateTime? nextReviewDate;
@@ -30,57 +30,22 @@ class VocabularyWord {
     this.easeFactor = 2.5,
   });
 
-  /// Update review data after practice
+  /// Update review data after practice.
+  ///
+  /// The learning algorithm lives in [SrsScheduler]; this method only applies
+  /// its pure result and stamps the next due date.
   void updateReview(ReviewQuality quality) {
     reviewCount++;
-    
-    // Update ease factor based on quality
-    switch (quality) {
-      case ReviewQuality.perfect:
-        easeFactor += 0.1;
-        masteryLevel = (masteryLevel + 1).clamp(0, 5);
-        break;
-      case ReviewQuality.good:
-        masteryLevel = (masteryLevel + 1).clamp(0, 5);
-        break;
-      case ReviewQuality.okay:
-        // No change to mastery
-        break;
-      case ReviewQuality.hard:
-        easeFactor -= 0.15;
-        masteryLevel = (masteryLevel - 1).clamp(0, 5);
-        break;
-      case ReviewQuality.again:
-        easeFactor -= 0.2;
-        masteryLevel = 0;
-        break;
-    }
 
-    // Clamp ease factor
-    easeFactor = easeFactor.clamp(1.3, 2.5);
+    final schedule = SrsScheduler.schedule(
+      quality: quality,
+      masteryLevel: masteryLevel,
+      easeFactor: easeFactor,
+    );
 
-    // Calculate next review date based on mastery level
-    final now = DateTime.now();
-    switch (masteryLevel) {
-      case 0:
-        nextReviewDate = now; // Review immediately
-        break;
-      case 1:
-        nextReviewDate = now.add(Duration(days: 1));
-        break;
-      case 2:
-        nextReviewDate = now.add(Duration(days: 3));
-        break;
-      case 3:
-        nextReviewDate = now.add(Duration(days: 7));
-        break;
-      case 4:
-        nextReviewDate = now.add(Duration(days: 14));
-        break;
-      case 5:
-        nextReviewDate = now.add(Duration(days: 30));
-        break;
-    }
+    masteryLevel = schedule.masteryLevel;
+    easeFactor = schedule.easeFactor;
+    nextReviewDate = DateTime.now().add(schedule.interval);
   }
 
   /// Check if word needs review
@@ -140,9 +105,9 @@ enum VocabularyCategory {
 }
 
 enum ReviewQuality {
-  again,   // Didn't know it
-  hard,    // Knew it with difficulty
-  okay,    // Knew it (okay)
-  good,    // Knew it (good)
+  again, // Didn't know it
+  hard, // Knew it with difficulty
+  okay, // Knew it (okay)
+  good, // Knew it (good)
   perfect, // Knew it perfectly
 }

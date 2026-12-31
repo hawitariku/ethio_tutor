@@ -48,6 +48,15 @@ class _ProgressRingState extends State<ProgressRing>
   }
 
   @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    // Honour reduced motion on the initial fill too (A5).
+    if (MediaQuery.of(context).disableAnimations) {
+      _controller.value = _controller.upperBound;
+    }
+  }
+
+  @override
   void didUpdateWidget(ProgressRing oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.progress != widget.progress) {
@@ -58,6 +67,17 @@ class _ProgressRingState extends State<ProgressRing>
         parent: _controller,
         curve: Curves.easeInOut,
       ));
+      _settle();
+    }
+  }
+
+  /// Jump straight to the target when the user has asked for reduced motion
+  /// (A5); otherwise play the fill animation.
+  void _settle() {
+    if (MediaQuery.of(context).disableAnimations) {
+      // Assigning `value` also stops the ticker, so nothing keeps ticking.
+      _controller.value = _controller.upperBound;
+    } else {
       _controller.forward(from: 0);
     }
   }
@@ -87,7 +107,7 @@ class _ProgressRingState extends State<ProgressRing>
               color: color.withOpacity(0.2),
             ),
           ),
-          
+
           // Animated progress circle
           AnimatedBuilder(
             animation: _progressAnimation,
@@ -102,7 +122,7 @@ class _ProgressRingState extends State<ProgressRing>
               );
             },
           ),
-          
+
           // Center child
           if (widget.child != null) widget.child!,
         ],

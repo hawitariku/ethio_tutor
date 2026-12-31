@@ -15,11 +15,6 @@ class Achievement {
     required this.category,
     required this.requiredValue,
   });
-
-  /// Check if achievement criteria is met
-  bool isUnlocked(int currentValue) {
-    return currentValue >= requiredValue;
-  }
 }
 
 enum AchievementCategory {
@@ -89,10 +84,10 @@ class Achievements {
   static const hundredWords = Achievement(
     id: 'hundred_words',
     title: 'Vocabulary Builder',
-    description: 'Master 100 vocabulary words',
+    description: 'Master 5 vocabulary words',
     iconPath: 'assets/achievements/hundred_words.png',
     category: AchievementCategory.vocabulary,
-    requiredValue: 100,
+    requiredValue: 5,
   );
 
   static const hourOfPractice = Achievement(
@@ -123,5 +118,58 @@ class Achievements {
     } catch (e) {
       return null;
     }
+  }
+}
+
+/// Snapshot of the metrics that achievement rules are evaluated against.
+class AchievementProgress {
+  final int lessonsCompleted;
+  final int currentStreak;
+  final double averageAccuracy;
+  final int totalPracticeMinutes;
+  final int masteredWords;
+
+  const AchievementProgress({
+    this.lessonsCompleted = 0,
+    this.currentStreak = 0,
+    this.averageAccuracy = 0,
+    this.totalPracticeMinutes = 0,
+    this.masteredWords = 0,
+  });
+}
+
+/// Pure achievement evaluation.
+///
+/// Returns the achievements newly satisfied by [progress] and not already
+/// listed in [unlocked]. Performs no I/O, so it is cheap to call and trivial to
+/// test in isolation.
+List<Achievement> evaluateAchievements(
+  AchievementProgress progress,
+  Set<String> unlocked,
+) {
+  final newlyUnlocked = <Achievement>[];
+  for (final achievement in Achievements.all) {
+    if (unlocked.contains(achievement.id)) continue;
+    if (_metricFor(progress, achievement.category) >=
+        achievement.requiredValue) {
+      newlyUnlocked.add(achievement);
+    }
+  }
+  return newlyUnlocked;
+}
+
+/// The progress metric an achievement category is measured against.
+num _metricFor(AchievementProgress progress, AchievementCategory category) {
+  switch (category) {
+    case AchievementCategory.lessons:
+      return progress.lessonsCompleted;
+    case AchievementCategory.streaks:
+      return progress.currentStreak;
+    case AchievementCategory.accuracy:
+      return progress.averageAccuracy;
+    case AchievementCategory.practice:
+      return progress.totalPracticeMinutes;
+    case AchievementCategory.vocabulary:
+      return progress.masteredWords;
   }
 }

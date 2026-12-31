@@ -58,16 +58,17 @@ class AchievementBadge extends StatelessWidget {
                         : null,
                   ),
                 ),
-                
+
                 // Icon
                 Icon(
                   _getIconForCategory(achievement.category),
                   size: 30,
                   color: isUnlocked ? Colors.white : Colors.grey[400],
                 ),
-                
-                // Shimmer effect for unlocked badges
-                if (isUnlocked)
+
+                // Shimmer effect for unlocked badges. Skipped entirely under the
+                // OS "reduce motion" setting (A5) so the badge stays static.
+                if (isUnlocked && !MediaQuery.of(context).disableAnimations)
                   Shimmer.fromColors(
                     baseColor: Colors.transparent,
                     highlightColor: Colors.white.withOpacity(0.3),
@@ -83,9 +84,9 @@ class AchievementBadge extends StatelessWidget {
                   ),
               ],
             ),
-            
+
             const SizedBox(height: 8),
-            
+
             // Title
             Text(
               achievement.title,

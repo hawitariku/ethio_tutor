@@ -22,7 +22,8 @@ class BrowserTTSService {
   }
 
   /// Speak the given text using browser's speech synthesis
-  Future<void> speak(String text, {String? languageCode, double rate = 1.0}) async {
+  Future<void> speak(String text,
+      {String? languageCode, double rate = 1.0}) async {
     if (!isAvailable()) {
       print('Browser TTS not available on this platform');
       return;
@@ -48,11 +49,5 @@ class BrowserTTSService {
   /// Stop any ongoing speech
   void stop() {
     _impl.stop();
-  }
-
-  /// Check if a specific language is supported
-  bool isLanguageSupported(String languageCode) {
-    if (!isAvailable()) return false;
-    return _impl.isLanguageSupported(languageCode);
   }
 }

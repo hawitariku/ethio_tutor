@@ -1,7 +1,8 @@
 import 'dart:io';
 
 /// Delete files in the given directory older than [maxAge].
-Future<void> cleanOldTempFiles(Directory dir, {Duration maxAge = const Duration(minutes: 30)}) async {
+Future<void> cleanOldTempFiles(Directory dir,
+    {Duration maxAge = const Duration(minutes: 30)}) async {
   try {
     if (!await dir.exists()) return;
     final now = DateTime.now();

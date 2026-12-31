@@ -5,17 +5,24 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'services/challenge_service.dart';
 import 'models/daily_challenge.dart';
 import 'services/browser_tts_service.dart';
+import 'services/progress_service.dart';
+import 'models/achievement.dart';
+import 'utils/error_messages.dart';
 
 class LessonScreen extends StatefulWidget {
   final String languageCode;
   final String languageName;
   final AIService aiService;
+  final ProgressService progressService;
+  final ChallengeService challengeService;
 
   const LessonScreen({
     super.key,
     required this.languageCode,
     required this.languageName,
     required this.aiService,
+    required this.progressService,
+    required this.challengeService,
   });
 
   @override
@@ -30,14 +37,27 @@ class _LessonScreenState extends State<LessonScreen> {
   String _userResponse = '';
   double _speechSpeed = 1.0;
   bool _voiceFeedbackEnabled = true;
-  final ChallengeService _challengeService = ChallengeService();
+  DateTime? _sessionStartTime;
+  late final ChallengeService _challengeService = widget.challengeService;
 
   final List<Map<String, String>> _basicPhrases = [
     {'amharic': 'ሰላም', 'oromo': 'Akkam', 'translation': 'Hello'},
-    {'amharic': 'እመሰገናለሁ', 'oromo': 'Mul\'ata', 'translation': 'Thank you'},
-    {'amharic': 'እንደምን አለህ?', 'oromo': 'Waa sani?', 'translation': 'How are you?'},
-    {'amharic': 'አመሰግናለሁ', 'oromo': 'Galatoomi', 'translation': 'You\'re welcome'},
-    {'amharic': 'አገራችሁ', 'oromo': 'Biyyana', 'translation': 'Welcome'},
+    {'amharic': 'አመሰግናለሁ', 'oromo': 'Galatoomi', 'translation': 'Thank you'},
+    {
+      'amharic': 'እንደምን አለህ?',
+      'oromo': 'Akkam jirta?',
+      'translation': 'How are you?'
+    },
+    {
+      'amharic': 'ምንም አይደለም',
+      'oromo': 'Homaa miti',
+      'translation': 'You\'re welcome'
+    },
+    {
+      'amharic': 'እንኳን ደህና መጡ',
+      'oromo': 'Baga nagaan dhuftan',
+      'translation': 'Welcome'
+    },
   ];
 
   @override
@@ -48,6 +68,7 @@ class _LessonScreenState extends State<LessonScreen> {
 
   Future<void> _loadSettings() async {
     final prefs = await SharedPreferences.getInstance();
+    if (!mounted) return;
     setState(() {
       _speechSpeed = prefs.getDouble('speechSpeed') ?? 1.0;
       _voiceFeedbackEnabled = prefs.getBool('voiceFeedback') ?? true;
@@ -62,30 +83,28 @@ class _LessonScreenState extends State<LessonScreen> {
 
   Future<void> _playTextToSpeech(String text) async {
     if (!_voiceFeedbackEnabled) return;
-    
+
     try {
-      // Use browser's built-in TTS (works without API key!)
+      // Prefer the browser's built-in synthesizer on web (works without API key).
       if (_tts.isAvailable()) {
         await _tts.speak(
           text,
           languageCode: widget.languageCode,
           rate: _speechSpeed,
         );
-      } else {
-        // Fallback message if TTS not available
-        if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(
-              content: Text('🔊 Text-to-speech not available in this browser'),
-              duration: Duration(seconds: 2),
-            ),
-          );
-        }
+        return;
       }
+
+      // Fallback for mobile/desktop: use the Addis AI text-to-speech API.
+      final audioFile =
+          await widget.aiService.textToSpeech(text, widget.languageCode);
+      await _player.setFilePath(audioFile.path);
+      await _player.setSpeed(_speechSpeed);
+      await _player.play();
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Error playing audio: $e')),
+          SnackBar(content: Text(friendlyErrorMessage(e))),
         );
       }
     }
@@ -97,32 +116,51 @@ class _LessonScreenState extends State<LessonScreen> {
       _lessonContent = '';
     });
 
+    // Mark the start of a practice session the first time a prompt is fetched.
+    _sessionStartTime ??= DateTime.now();
+
     try {
-      final prompt = "Give me a simple ${widget.languageName} phrase to practice, "
+      final prompt =
+          "Give me a simple ${widget.languageName} phrase to practice, "
           "along with its English translation. Respond in this format: "
           "Phrase: [phrase], Translation: [english translation], "
           "Pronunciation: [pronunciation guide]";
-      
-      final response = await widget.aiService.getAIResponse(prompt, widget.languageCode);
+
+      final response =
+          await widget.aiService.getAIResponse(prompt, widget.languageCode);
+      if (!mounted) return;
       setState(() {
         _lessonContent = response;
         _isLoading = false;
       });
     } catch (e) {
+      if (!mounted) return;
       setState(() {
         _isLoading = false;
       });
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Error getting lesson: $e')),
+        SnackBar(content: Text(friendlyErrorMessage(e))),
       );
     }
+  }
+
+  void _showUnlockedAchievements(List<Achievement> achievements) {
+    if (achievements.isEmpty) return;
+    final titles = achievements.map((a) => a.title).join(', ');
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text('🏆 Achievement unlocked: $titles'),
+        duration: const Duration(seconds: 4),
+      ),
+    );
   }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: Text('Learn ${widget.languageName}', style: const TextStyle(fontFamily: 'NotoSansEthiopic')),
+        title: Text('Learn ${widget.languageName}',
+            style: const TextStyle(fontFamily: 'NotoSansEthiopic')),
       ),
       body: SingleChildScrollView(
         padding: const EdgeInsets.all(16.0),
@@ -141,10 +179,10 @@ class _LessonScreenState extends State<LessonScreen> {
                     ),
                     const SizedBox(height: 16),
                     ..._basicPhrases.map((phrase) {
-                      final textToShow = widget.languageCode == 'am' 
-                          ? phrase['amharic']! 
+                      final textToShow = widget.languageCode == 'am'
+                          ? phrase['amharic']!
                           : phrase['oromo']!;
-                      
+
                       return Padding(
                         padding: const EdgeInsets.only(bottom: 16.0),
                         child: Row(
@@ -171,6 +209,7 @@ class _LessonScreenState extends State<LessonScreen> {
                             ),
                             IconButton(
                               icon: const Icon(Icons.volume_up),
+                              tooltip: 'Listen to "$textToShow"',
                               onPressed: () => _playTextToSpeech(textToShow),
                             ),
                           ],
@@ -181,9 +220,7 @@ class _LessonScreenState extends State<LessonScreen> {
                 ),
               ),
             ),
-            
             const SizedBox(height: 16),
-            
             Card(
               child: Padding(
                 padding: const EdgeInsets.all(16.0),
@@ -195,7 +232,6 @@ class _LessonScreenState extends State<LessonScreen> {
                       style: Theme.of(context).textTheme.headlineSmall,
                     ),
                     const SizedBox(height: 16),
-                    
                     if (_isLoading)
                       const Center(child: CircularProgressIndicator())
                     else ...[
@@ -205,15 +241,13 @@ class _LessonScreenState extends State<LessonScreen> {
                           child: Text(_lessonContent),
                         )
                       else
-                        const Text('Click the button below to start practicing.'),
-                      
+                        const Text(
+                            'Click the button below to start practicing.'),
                       ElevatedButton(
                         onPressed: _getPracticePrompt,
                         child: const Text('Get Practice Phrase'),
                       ),
-                      
                       const SizedBox(height: 16),
-                      
                       TextField(
                         decoration: InputDecoration(
                           labelText: 'Your response in ${widget.languageName}',
@@ -226,39 +260,62 @@ class _LessonScreenState extends State<LessonScreen> {
                           });
                         },
                       ),
-                      
                       const SizedBox(height: 16),
-                      
                       ElevatedButton(
-                        onPressed: _userResponse.isEmpty ? null : () async {
-                          setState(() {
-                            _isLoading = true;
-                          });
-                          
-                          try {
-                            final response = await widget.aiService.getAIResponse(
-                              "Correct my phrase: $_userResponse",
-                              widget.languageCode,
-                            );
-                            
-                            setState(() {
-                              _lessonContent = response;
-                              _isLoading = false;
-                            });
+                        onPressed: _userResponse.isEmpty
+                            ? null
+                            : () async {
+                                setState(() {
+                                  _isLoading = true;
+                                });
 
-                            // Update challenge progress
-                            await _challengeService.updateProgress(ChallengeType.practice, 1);
-                            await _challengeService.updateProgress(ChallengeType.conversation, 1);
-                          } catch (e) {
-                            setState(() {
-                              _isLoading = false;
-                            });
-                            ScaffoldMessenger.of(context).showSnackBar(
-                              SnackBar(content: Text('Error: $e')),
-                            );
-                          }
-                        },
-                        child: const Text('Check My Pronunciation'),
+                                try {
+                                  final response =
+                                      await widget.aiService.getAIResponse(
+                                    "Correct my phrase: $_userResponse",
+                                    widget.languageCode,
+                                  );
+
+                                  // Update challenge progress
+                                  await _challengeService.updateProgress(
+                                      ChallengeType.practice, 1);
+                                  await _challengeService.updateProgress(
+                                      ChallengeType.conversation, 1);
+
+                                  // Record the practice session so lessons, streak and
+                                  // practice time are tracked for the lesson screen too.
+                                  final durationMinutes =
+                                      _sessionStartTime == null
+                                          ? 1
+                                          : DateTime.now()
+                                              .difference(_sessionStartTime!)
+                                              .inMinutes;
+                                  await widget.progressService.addPracticeTime(
+                                      durationMinutes > 0
+                                          ? durationMinutes
+                                          : 1);
+                                  final unlocked = await widget.progressService
+                                      .completeLesson(widget.languageCode);
+                                  _sessionStartTime = DateTime.now();
+
+                                  if (!mounted) return;
+                                  setState(() {
+                                    _lessonContent = response;
+                                    _isLoading = false;
+                                  });
+                                  _showUnlockedAchievements(unlocked);
+                                } catch (e) {
+                                  if (!mounted) return;
+                                  setState(() {
+                                    _isLoading = false;
+                                  });
+                                  ScaffoldMessenger.of(context).showSnackBar(
+                                    SnackBar(
+                                        content: Text(friendlyErrorMessage(e))),
+                                  );
+                                }
+                              },
+                        child: const Text('Check My Phrase'),
                       ),
                     ],
                   ],

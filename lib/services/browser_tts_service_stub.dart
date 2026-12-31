@@ -12,8 +12,4 @@ class BrowserTTSImpl {
   void stop() {
     // No-op on mobile
   }
-
-  bool isLanguageSupported(String languageCode) {
-    return false;
-  }
 }

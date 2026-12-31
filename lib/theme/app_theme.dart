@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
-import 'package:google_fonts/google_fonts.dart';
 import 'app_colors.dart';
+import 'app_fonts.dart';
 
 /// App theme configuration
 class AppTheme {
@@ -17,20 +17,22 @@ class AppTheme {
         error: AppColors.error,
         surface: AppColors.cardLight,
       ),
-      
+
       // App Bar Theme
       appBarTheme: AppBarTheme(
         elevation: 0,
         centerTitle: true,
         backgroundColor: AppColors.primary,
         foregroundColor: Colors.white,
-        titleTextStyle: GoogleFonts.notoSansEthiopic(
-          fontSize: 20,
-          fontWeight: FontWeight.bold,
-          color: Colors.white,
+        titleTextStyle: AppFonts.ethiopicStyle(
+          const TextStyle(
+            fontSize: 20,
+            fontWeight: FontWeight.bold,
+            color: Colors.white,
+          ),
         ),
       ),
-      
+
       // Elevated Button Theme
       elevatedButtonTheme: ElevatedButtonThemeData(
         style: ElevatedButton.styleFrom(
@@ -41,20 +43,22 @@ class AppTheme {
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(12),
           ),
-          textStyle: GoogleFonts.notoSansEthiopic(
-            fontSize: 16,
-            fontWeight: FontWeight.w600,
+          textStyle: AppFonts.ethiopicStyle(
+            const TextStyle(
+              fontSize: 16,
+              fontWeight: FontWeight.w600,
+            ),
           ),
         ),
       ),
-      
+
       // Floating Action Button Theme
       floatingActionButtonTheme: const FloatingActionButtonThemeData(
         backgroundColor: AppColors.accent,
         foregroundColor: Colors.black,
         elevation: 4,
       ),
-      
+
       // Input Decoration Theme
       inputDecorationTheme: InputDecorationTheme(
         filled: true,
@@ -68,30 +72,39 @@ class AppTheme {
           borderSide: const BorderSide(color: AppColors.primary, width: 2),
         ),
       ),
-      
+
       // Text Theme
-      textTheme: GoogleFonts.notoSansEthiopicTextTheme(
+      textTheme: AppFonts.ethiopicTextTheme(
         const TextTheme(
-          headlineLarge: TextStyle(fontSize: 32, fontWeight: FontWeight.bold, color: AppColors.textPrimary),
-          headlineMedium: TextStyle(fontSize: 28, fontWeight: FontWeight.bold, color: AppColors.textPrimary),
-          headlineSmall: TextStyle(fontSize: 24, fontWeight: FontWeight.bold, color: AppColors.textPrimary),
+          headlineLarge: TextStyle(
+              fontSize: 32,
+              fontWeight: FontWeight.bold,
+              color: AppColors.textPrimary),
+          headlineMedium: TextStyle(
+              fontSize: 28,
+              fontWeight: FontWeight.bold,
+              color: AppColors.textPrimary),
+          headlineSmall: TextStyle(
+              fontSize: 24,
+              fontWeight: FontWeight.bold,
+              color: AppColors.textPrimary),
           bodyLarge: TextStyle(fontSize: 16, color: AppColors.textPrimary),
           bodyMedium: TextStyle(fontSize: 14, color: AppColors.textSecondary),
         ),
       ),
-      
+
       // Icon Theme
       iconTheme: const IconThemeData(
         color: AppColors.primary,
       ),
-      
+
       // Progress Indicator Theme
       progressIndicatorTheme: const ProgressIndicatorThemeData(
         color: AppColors.primary,
       ),
     );
   }
-  
+
   /// Dark theme
   static ThemeData darkTheme() {
     return ThemeData(
@@ -105,20 +118,22 @@ class AppTheme {
         error: AppColors.error,
         surface: AppColors.cardDark,
       ),
-      
+
       // App Bar Theme
       appBarTheme: AppBarTheme(
         elevation: 0,
         centerTitle: true,
         backgroundColor: AppColors.cardDark,
         foregroundColor: Colors.white,
-        titleTextStyle: GoogleFonts.notoSansEthiopic(
-          fontSize: 20,
-          fontWeight: FontWeight.bold,
-          color: Colors.white,
+        titleTextStyle: AppFonts.ethiopicStyle(
+          const TextStyle(
+            fontSize: 20,
+            fontWeight: FontWeight.bold,
+            color: Colors.white,
+          ),
         ),
       ),
-      
+
       // Elevated Button Theme
       elevatedButtonTheme: ElevatedButtonThemeData(
         style: ElevatedButton.styleFrom(
@@ -129,20 +144,22 @@ class AppTheme {
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(12),
           ),
-          textStyle: GoogleFonts.notoSansEthiopic(
-            fontSize: 16,
-            fontWeight: FontWeight.w600,
+          textStyle: AppFonts.ethiopicStyle(
+            const TextStyle(
+              fontSize: 16,
+              fontWeight: FontWeight.w600,
+            ),
           ),
         ),
       ),
-      
+
       // Floating Action Button Theme
       floatingActionButtonTheme: const FloatingActionButtonThemeData(
         backgroundColor: AppColors.accent,
         foregroundColor: Colors.black,
         elevation: 4,
       ),
-      
+
       // Input Decoration Theme
       inputDecorationTheme: InputDecorationTheme(
         filled: true,
@@ -156,23 +173,32 @@ class AppTheme {
           borderSide: const BorderSide(color: AppColors.primary, width: 2),
         ),
       ),
-      
+
       // Text Theme
-      textTheme: GoogleFonts.notoSansEthiopicTextTheme(
+      textTheme: AppFonts.ethiopicTextTheme(
         const TextTheme(
-          headlineLarge: TextStyle(fontSize: 32, fontWeight: FontWeight.bold, color: AppColors.textLight),
-          headlineMedium: TextStyle(fontSize: 28, fontWeight: FontWeight.bold, color: AppColors.textLight),
-          headlineSmall: TextStyle(fontSize: 24, fontWeight: FontWeight.bold, color: AppColors.textLight),
+          headlineLarge: TextStyle(
+              fontSize: 32,
+              fontWeight: FontWeight.bold,
+              color: AppColors.textLight),
+          headlineMedium: TextStyle(
+              fontSize: 28,
+              fontWeight: FontWeight.bold,
+              color: AppColors.textLight),
+          headlineSmall: TextStyle(
+              fontSize: 24,
+              fontWeight: FontWeight.bold,
+              color: AppColors.textLight),
           bodyLarge: TextStyle(fontSize: 16, color: AppColors.textLight),
           bodyMedium: TextStyle(fontSize: 14, color: Colors.grey),
         ),
       ),
-      
+
       // Icon Theme
       iconTheme: const IconThemeData(
         color: AppColors.primary,
       ),
-      
+
       // Progress Indicator Theme
       progressIndicatorTheme: const ProgressIndicatorThemeData(
         color: AppColors.primary,

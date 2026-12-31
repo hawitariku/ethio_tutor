@@ -1,11 +1,25 @@
-import 'package:shared_preferences/shared_preferences.dart';
 import '../models/user_progress.dart';
 import '../models/achievement.dart';
+import 'key_value_store.dart';
+import 'vocabulary_service.dart';
 
 /// Service for managing user progress and achievements
 class ProgressService {
   static const String _progressKey = 'user_progress';
-  
+
+  /// Persistence seam; defaulted to SharedPreferences for production callers
+  /// and injectable for hermetic tests.
+  final KeyValueStore _store;
+
+  /// Shared vocabulary service used to count mastered words. Injected from the
+  /// `AppServices` graph so the whole session reuses one instance; when absent
+  /// (e.g. a bare test instance) mastery is reported as zero.
+  final VocabularyService? _vocabulary;
+
+  ProgressService({KeyValueStore? store, VocabularyService? vocabularyService})
+      : _store = store ?? const SharedPreferencesStore(),
+        _vocabulary = vocabularyService;
+
   UserProgress? _cachedProgress;
 
   /// Get current user progress
@@ -14,8 +28,7 @@ class ProgressService {
       return _cachedProgress!;
     }
 
-    final prefs = await SharedPreferences.getInstance();
-    final jsonString = prefs.getString(_progressKey);
+    final jsonString = await _store.getString(_progressKey);
 
     if (jsonString != null) {
       _cachedProgress = UserProgress.fromJsonString(jsonString);
@@ -28,84 +41,91 @@ class ProgressService {
 
   /// Save progress to local storage
   Future<void> saveProgress(UserProgress progress) async {
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setString(_progressKey, progress.toJsonString());
+    await _store.setString(_progressKey, progress.toJsonString());
     _cachedProgress = progress;
   }
 
-  /// Mark a lesson as completed
-  Future<void> completeLesson(String languageCode) async {
+  /// Mark a lesson as completed.
+  ///
+  /// Returns any achievements that were newly unlocked by this action so the
+  /// caller can surface them to the user.
+  Future<List<Achievement>> completeLesson(String languageCode) async {
     final progress = await getProgress();
     progress.completeLesson(languageCode);
     await saveProgress(progress);
-    await _checkAndUnlockAchievements(progress);
+    return _checkAndUnlockAchievements(progress);
   }
 
-  /// Add practice time
-  Future<void> addPracticeTime(int minutes) async {
+  /// Add practice time.
+  ///
+  /// Returns any achievements that were newly unlocked by this action.
+  Future<List<Achievement>> addPracticeTime(int minutes) async {
     final progress = await getProgress();
     progress.addPracticeTime(minutes);
     await saveProgress(progress);
-    await _checkAndUnlockAchievements(progress);
+    return _checkAndUnlockAchievements(progress);
   }
 
-  /// Update accuracy score
-  Future<void> updateAccuracy(double accuracy) async {
+  /// Award points earned from a completed daily challenge and persist them.
+  ///
+  /// Returns any achievements newly unlocked by the award.
+  Future<List<Achievement>> addPoints(int points) async {
+    final progress = await getProgress();
+    progress.addPoints(points);
+    await saveProgress(progress);
+    return _checkAndUnlockAchievements(progress);
+  }
+
+  /// Update accuracy score.
+  ///
+  /// Returns any achievements that were newly unlocked by this action.
+  Future<List<Achievement>> updateAccuracy(double accuracy) async {
     final progress = await getProgress();
     progress.updateAccuracy(accuracy);
     await saveProgress(progress);
-    await _checkAndUnlockAchievements(progress);
-  }
-
-  /// Update daily streak
-  Future<void> updateStreak() async {
-    final progress = await getProgress();
-    progress.updateStreak();
-    await saveProgress(progress);
-    await _checkAndUnlockAchievements(progress);
+    return _checkAndUnlockAchievements(progress);
   }
 
   /// Check and unlock achievements based on current progress
-  Future<List<Achievement>> _checkAndUnlockAchievements(UserProgress progress) async {
-    final newlyUnlocked = <Achievement>[];
+  Future<List<Achievement>> _checkAndUnlockAchievements(
+      UserProgress progress) async {
+    // Vocabulary achievements depend on mastered-word counts from the
+    // vocabulary service rather than the progress document itself. Gather the
+    // aggregate once, then let the pure rules function decide what unlocks.
+    final masteredWords = await _countMasteredWords();
 
-    for (final achievement in Achievements.all) {
-      // Skip if already unlocked
-      if (progress.hasAchievement(achievement.id)) {
-        continue;
-      }
-
-      // Check criteria based on category
-      bool shouldUnlock = false;
-      switch (achievement.category) {
-        case AchievementCategory.lessons:
-          shouldUnlock = progress.lessonsCompleted >= achievement.requiredValue;
-          break;
-        case AchievementCategory.streaks:
-          shouldUnlock = progress.currentStreak >= achievement.requiredValue;
-          break;
-        case AchievementCategory.accuracy:
-          shouldUnlock = progress.averageAccuracy >= achievement.requiredValue;
-          break;
-        case AchievementCategory.practice:
-          shouldUnlock = progress.totalPracticeMinutes >= achievement.requiredValue;
-          break;
-        case AchievementCategory.vocabulary:
-          // Will be implemented with vocabulary service
-          break;
-      }
-
-      if (shouldUnlock) {
-        progress.unlockAchievement(achievement.id);
-        newlyUnlocked.add(achievement);
-      }
-    }
+    final newlyUnlocked = evaluateAchievements(
+      AchievementProgress(
+        lessonsCompleted: progress.lessonsCompleted,
+        currentStreak: progress.currentStreak,
+        averageAccuracy: progress.averageAccuracy,
+        totalPracticeMinutes: progress.totalPracticeMinutes,
+        masteredWords: masteredWords,
+      ),
+      progress.unlockedAchievements.toSet(),
+    );
 
     if (newlyUnlocked.isNotEmpty) {
+      for (final achievement in newlyUnlocked) {
+        progress.unlockAchievement(achievement.id);
+      }
       await saveProgress(progress);
     }
 
     return newlyUnlocked;
+  }
+
+  /// Total number of mastered words across all supported languages.
+  Future<int> _countMasteredWords() async {
+    final vocabulary = _vocabulary;
+    if (vocabulary == null) return 0;
+    try {
+      final am = await vocabulary.getMasteredWordsCount('am');
+      final om = await vocabulary.getMasteredWordsCount('om');
+      return am + om;
+    } catch (_) {
+      return 0;
+    }
   }
 
   /// Get all unlocked achievements
@@ -122,36 +142,5 @@ class ProgressService {
     return Achievements.all
         .where((a) => !progress.hasAchievement(a.id))
         .toList();
-  }
-
-  /// Reset all progress (for testing or user request)
-  Future<void> resetProgress() async {
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.remove(_progressKey);
-    _cachedProgress = null;
-  }
-
-  /// Get streak status
-  Future<Map<String, dynamic>> getStreakStatus() async {
-    final progress = await getProgress();
-    final now = DateTime.now();
-    final today = DateTime(now.year, now.month, now.day);
-    
-    bool practicedToday = false;
-    if (progress.lastPracticeDate != null) {
-      final lastDate = DateTime(
-        progress.lastPracticeDate!.year,
-        progress.lastPracticeDate!.month,
-        progress.lastPracticeDate!.day,
-      );
-      practicedToday = lastDate == today;
-    }
-
-    return {
-      'currentStreak': progress.currentStreak,
-      'bestStreak': progress.bestStreak,
-      'practicedToday': practicedToday,
-      'lastPracticeDate': progress.lastPracticeDate,
-    };
   }
 }

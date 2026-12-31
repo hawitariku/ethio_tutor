@@ -291,17 +291,8 @@ class _ApiKeySetupScreenState extends State<ApiKeySetupScreen> {
                       borderRadius: BorderRadius.circular(12),
                     ),
                   ),
-                  validator: (value) {
-                    final v = value?.trim() ?? '';
-                    if (v.isEmpty) return null;
-                    final uri = Uri.tryParse(v);
-                    final validScheme = uri != null &&
-                        (uri.scheme == 'http' || uri.scheme == 'https');
-                    if (!validScheme || uri.host.isEmpty) {
-                      return 'Enter a valid http(s) URL';
-                    }
-                    return null;
-                  },
+                  validator: (value) =>
+                      ApiKeyService.validateBaseUrl(value ?? ''),
                   maxLines: 1,
                 ),
                 const SizedBox(height: 16),

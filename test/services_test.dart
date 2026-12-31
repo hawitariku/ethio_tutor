@@ -190,6 +190,43 @@ void main() {
         expect(result.message.toLowerCase(), contains('connection error'));
       });
     });
+
+    group('validateBaseUrl (S7)', () {
+      test('a valid https URL is accepted', () {
+        expect(
+            ApiKeyService.validateBaseUrl('https://api.example.com/v1'), isNull);
+      });
+
+      test('an empty value means "no override" and is accepted', () {
+        expect(ApiKeyService.validateBaseUrl('   '), isNull);
+      });
+
+      test('a malformed URL is rejected', () {
+        expect(ApiKeyService.validateBaseUrl('not a url'),
+            'Enter a valid http(s) URL');
+      });
+
+      test('a non-http(s) scheme is rejected', () {
+        expect(ApiKeyService.validateBaseUrl('ftp://api.example.com'),
+            'Enter a valid http(s) URL');
+      });
+
+      test('plain http is rejected in release builds', () {
+        expect(
+          ApiKeyService.validateBaseUrl('http://api.example.com',
+              allowInsecure: false),
+          'Only https:// URLs are allowed',
+        );
+      });
+
+      test('plain http is allowed only when insecure overrides are enabled', () {
+        expect(
+          ApiKeyService.validateBaseUrl('http://localhost:8080',
+              allowInsecure: true),
+          isNull,
+        );
+      });
+    });
   });
 
   group('BrowserTTSService', () {

@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show kDebugMode;
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:http/http.dart' as http;
@@ -48,6 +49,27 @@ class ApiKeyService {
   static Future<String> getBaseUrl() async {
     final prefs = await SharedPreferences.getInstance();
     return prefs.getString(baseUrlKey) ?? defaultBaseUrl;
+  }
+
+  /// Validate a user-supplied Base URL.
+  ///
+  /// Returns `null` when [url] is acceptable, otherwise a user-facing error
+  /// message. In release builds only `https` is accepted so the API key is
+  /// never sent over cleartext; [allowInsecure] (defaults to [kDebugMode])
+  /// permits a plain `http` endpoint during local development.
+  static String? validateBaseUrl(String url, {bool allowInsecure = kDebugMode}) {
+    final v = url.trim();
+    if (v.isEmpty) return null;
+    final uri = Uri.tryParse(v);
+    if (uri == null ||
+        uri.host.isEmpty ||
+        (uri.scheme != 'http' && uri.scheme != 'https')) {
+      return 'Enter a valid http(s) URL';
+    }
+    if (uri.scheme != 'https' && !allowInsecure) {
+      return 'Only https:// URLs are allowed';
+    }
+    return null;
   }
 
   /// Save API key (into secure storage) and optionally a Base URL override.

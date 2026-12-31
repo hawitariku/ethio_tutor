@@ -1,5 +1,7 @@
 import 'package:flutter/foundation.dart' show kIsWeb;
 
+import '../utils/app_logger.dart';
+
 // Conditional import: use web implementation on web, stub on mobile
 import 'browser_tts_service_stub.dart'
     if (dart.library.html) 'browser_tts_service_web.dart';
@@ -25,7 +27,7 @@ class BrowserTTSService {
   Future<void> speak(String text,
       {String? languageCode, double rate = 1.0}) async {
     if (!isAvailable()) {
-      print('Browser TTS not available on this platform');
+      AppLogger.debug('Browser TTS not available on this platform');
       return;
     }
 
@@ -42,7 +44,7 @@ class BrowserTTSService {
 
       await _impl.speak(text, languageCode: locale);
     } catch (e) {
-      print('Error speaking: $e');
+      AppLogger.error('Error speaking', e);
     }
   }
 

@@ -1,5 +1,7 @@
 import 'dart:html' as html;
 
+import '../utils/app_logger.dart';
+
 /// Web implementation of Browser TTS
 class BrowserTTSImpl {
   html.SpeechSynthesis? _synth;
@@ -14,7 +16,7 @@ class BrowserTTSImpl {
       _synth = html.window.speechSynthesis;
       _isInitialized = _synth != null;
     } catch (e) {
-      print('Browser TTS not available: $e');
+      AppLogger.warn('Browser TTS not available: $e');
       _isInitialized = false;
     }
   }
@@ -38,7 +40,7 @@ class BrowserTTSImpl {
 
       _synth!.speak(utterance);
     } catch (e) {
-      print('Error speaking: $e');
+      AppLogger.error('Error speaking', e);
     }
   }
 

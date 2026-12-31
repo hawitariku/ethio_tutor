@@ -20,6 +20,7 @@ import '../widgets/daily_challenge_widget.dart';
 import '../services/challenge_service.dart';
 import '../models/daily_challenge.dart';
 import '../utils/error_messages.dart';
+import '../utils/app_logger.dart';
 
 /// Main home screen with bottom navigation
 class HomeScreen extends StatefulWidget {
@@ -286,7 +287,7 @@ class _PracticeTabState extends ConsumerState<PracticeTab> {
           await player.setSpeed(_speechSpeed);
           await player.play();
         } catch (e) {
-          print("Audio playback error: $e");
+          AppLogger.error('Audio playback error', e);
         }
       }
     } catch (e) {

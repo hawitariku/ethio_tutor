@@ -1,7 +1,6 @@
 # Secrets are injected with --dart-define; never commit env files.
-assets/.env
-assets/.env.secret
-assets/.env.*
+.env
+.env.*
 **/build/
 .idea/
 .vscode/
@@ -9,8 +8,7 @@ assets/.env.*
 android/.gradle/
 android/key.properties
 *.jks
-.keystore
-android/*.keystore
+*.keystore
 
 # Generated build artifacts and tool caches
 .dart_tool/
@@ -19,3 +17,7 @@ android/*.keystore
 coverage/
 android/local.properties
 android/app/src/main/java/io/flutter/plugins/GeneratedPluginRegistrant.java
+
+# OS cruft
+.DS_Store
+Thumbs.db

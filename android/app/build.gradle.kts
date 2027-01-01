@@ -17,7 +17,10 @@ if (hasReleaseSigning) {
 
 android {
     namespace = "com.example.ethio_tutor"
-    compileSdk = flutter.compileSdkVersion
+    // permission_handler_android 14.x publishes AAR metadata requiring consumers to
+    // compile against Android SDK 37, which is higher than Flutter's default (36).
+    // Compiling against a newer SDK is backward compatible, so pin it explicitly.
+    compileSdk = 37
     ndkVersion = flutter.ndkVersion
 
     packaging {

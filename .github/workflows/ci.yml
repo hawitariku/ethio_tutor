@@ -70,7 +70,7 @@ jobs:
       - name: Build debug APK
         run: |
           set -o pipefail
-          flutter build apk --debug --android-skip-build-dependency-validation 2>&1 | tee "$RUNNER_TEMP/build.log" || {
+          flutter build apk --debug 2>&1 | tee "$RUNNER_TEMP/build.log" || {
             MSG="$(flutter --version 2>&1 | head -n 1)|| $(tail -n 45 "$RUNNER_TEMP/build.log" | tr '\n' '|' | tr -d '\r')"
             echo "::error::DIAG ${MSG}"
             exit 1

@@ -178,7 +178,7 @@ keytool -genkey -v -keystore %USERPROFILE%\my-release-key.jks -alias my-key-alia
 
 2. Copy `android/key.properties.template` to `android/key.properties` and fill the values (do NOT commit `android/key.properties`).
 
-3. `android/app/build.gradle` already reads `android/key.properties` and refuses
+3. `android/app/build.gradle.kts` already reads `android/key.properties` and refuses
    to build a **release** artifact without it. `storeFile` is resolved relative
    to `android/app/`, so use `storeFile=upload-keystore.jks` when the keystore
    lives at `android/app/upload-keystore.jks`.

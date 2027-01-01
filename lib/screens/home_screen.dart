@@ -124,7 +124,7 @@ class PracticeTab extends ConsumerStatefulWidget {
 }
 
 class _PracticeTabState extends ConsumerState<PracticeTab> {
-  final Record recorder = Record();
+  final AudioRecorder recorder = AudioRecorder();
   final AudioPlayer player = AudioPlayer();
   late final ChallengeService _challengeService = widget.services.challenge;
 
@@ -163,7 +163,7 @@ class _PracticeTabState extends ConsumerState<PracticeTab> {
         final dir = await getTemporaryDirectory();
         final path =
             '${dir.path}/user_input_${DateTime.now().millisecondsSinceEpoch}.m4a';
-        await recorder.start(path: path);
+        await recorder.start(const RecordConfig(), path: path);
         if (!mounted) return;
         setState(() {
           _isRecording = true;

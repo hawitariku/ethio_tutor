@@ -71,7 +71,8 @@ jobs:
         run: |
           set -o pipefail
           flutter build apk --debug 2>&1 | tee "$RUNNER_TEMP/build.log" || {
-            tail -n 80 "$RUNNER_TEMP/build.log" | sed 's/^/::error::DIAG /'
+            MSG="$(tail -n 45 "$RUNNER_TEMP/build.log" | tr '\n' '|' | tr -d '\r')"
+            echo "::error::DIAG ${MSG}"
             exit 1
           }
 
